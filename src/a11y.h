@@ -10,6 +10,10 @@ namespace a11y {
 // UIA Toggle() on the footer checkbox posts this to the window; the UI thread
 // then runs the same toggle a click would.
 constexpr UINT kMessageToggleSelection = WM_APP + 61;
+// UIA SelectionItemPattern's Select / AddToSelection / RemoveFromSelection on the
+// focused row: wParam is a SelectionAction, handled on the UI thread.
+constexpr UINT kMessageSelectionAction = WM_APP + 62;
+enum class SelectionAction : WPARAM { Select = 1, Add = 2, Remove = 3 };
 
 enum class Element
 {
@@ -48,6 +52,9 @@ struct SnapshotElement
     // TogglePattern state for a checkbox element: -1 = the pattern is not offered,
     // 0 = off, 1 = on, 2 = indeterminate (the same values as the UIA ToggleState).
     int toggleState = -1;
+    // SelectionItemPattern.IsSelected for a ListItem. The row's hidden state is
+    // part of its name (a11y.rowGrouped) whether or not anything is selected.
+    bool selected = false;
 };
 
 void Install(HWND hwnd);
@@ -58,6 +65,9 @@ void Publish(const std::vector<SnapshotElement>& elements);
 
 // Raises UIA_AutomationFocusChangedEventId for the element.
 void NotifyFocus(Element element);
+// The focused ListRow's SelectionItemPattern.IsSelected flipped: raise the
+// property-changed event and ElementAddedToSelection / ElementRemovedFromSelection.
+void NotifySelectionItem(bool wasSelected, bool nowSelected);
 void Notify(const std::wstring& text);
 
 LRESULT HandleGetObject(HWND hwnd, WPARAM wparam, LPARAM lparam);

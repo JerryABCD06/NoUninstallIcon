@@ -254,6 +254,25 @@ did that for a single row.
 bound to the inner `if (exists(i))` (dangling else) and a UIA client walking the tree
 stopped after the first child (Search).
 
+The focused ListRow carries `SnapshotElement::selected`, exposed as
+`SelectionItemPattern.IsSelected` (plus the property directly by id) with
+`SelectionContainer` = the List. The provider answers `UIA_SelectionItemPatternId` with
+an `ISelectionItemProvider`; its `Select` / `AddToSelection` / `RemoveFromSelection` post
+`a11y::kMessageSelectionAction` (wParam = `SelectionAction`) and the UI thread runs
+`SelectOnlyRow` / `ToggleSelectionOfRow` for it. When a selection helper flips the
+focused row's state it republishes the snapshot (IsSelected is snapshot data) and calls
+`a11y::NotifySelectionItem` → IsSelected property-changed + ElementAddedToSelection /
+ElementRemovedFromSelection.
+
+Speech for selection changes reuses `Announce` (UIA notification) from the same helpers:
+`ToggleSelectionOfRow` says "已选中/已取消选择 <name>（<hidden state>）。已选 N 项。";
+`AfterRangeSelection` (Shift / Ctrl+Shift) says the count; `SelectAllRows` says all;
+`ClearSelectionState` says cleared. The hidden state word (`MainWindow::StateWord`) is
+always part of the row name (`a11y.rowGrouped`), single selection included; the toggle
+messages repeat it because they name the item. The List still has no SelectionPattern
+(CanSelectMultiple / GetSelection) — that is the next step and needs more than one row
+element in the tree.
+
 ## Off-screen rendering
 
 `RenderToPng` creates its own WIC bitmap render target at a fixed size and DPI and runs

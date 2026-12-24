@@ -40,6 +40,16 @@ Notable changes, newest first. The format follows
   published to UI Automation as a check box with a TogglePattern (Off / On /
   Indeterminate), named "N selected", with a HelpText saying what activating it will do.
   Bulk hide / show / invert now also announce the toast sentence to a screen reader.
+  The focused list row now exposes the UIA SelectionItemPattern: IsSelected is true for
+  rows in the selection, SelectionContainer points at the list, and Select /
+  AddToSelection / RemoveFromSelection run the same helpers as Ctrl+Space / Ctrl+click.
+  A selection flip raises the IsSelected property-changed event and
+  ElementAddedToSelection / ElementRemovedFromSelection. Selection changes are spoken:
+  Ctrl+click / Ctrl+Space say which row was selected or deselected (with its hidden
+  state: hidden / not hidden / hidden by another tool) and how many are selected now;
+  Shift ranges and Ctrl+Shift ranges say the count, Ctrl+A says all, Esc says the
+  selection was cleared. The hidden state word stays attached to every item in single
+  selection too.
 
 ### Changed
 

@@ -225,6 +225,9 @@ private:
     // Space / Enter: hide every selected row, or restore it when they are all
     // hidden already. One transaction (see App::HandleToggleMany).
     void ToggleSelectedState();
+    // After Shift / Ctrl+Shift re-selected a range: push the focused row's
+    // IsSelected to UIA if it flipped, and say how many rows are selected now.
+    void AfterRangeSelection(bool wasFocusSelected);
     // Item indices of the current selection, plus whether all of them are hidden
     // already (managed && desiredHidden).
     std::vector<int> SelectedItemIndices(bool* allHidden = nullptr) const;
@@ -233,6 +236,11 @@ private:
     void ToggleSelectionCheck();
     // The footer checkbox exists only while more than one row is selected.
     bool HasSelectionCheck() const { return selectedKeys_.size() > 1 && model_ && !model_->loading; }
+    // The a11y state word of an item: hidden / visible / hidden by another tool.
+    const wchar_t* StateWord(const ShortcutItem& item) const;
+    // UIA SelectionItemPattern's Select / AddToSelection / RemoveFromSelection
+    // (posted by the provider; runs on the UI thread).
+    void OnSelectionAction(int action);
 
     void ShowLanguageMenu();
     void ShowAutostartMenu();

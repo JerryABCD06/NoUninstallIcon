@@ -28,7 +28,8 @@ bool Find(Element id, SnapshotElement& out)
 class Provider final : public IRawElementProviderSimple,
                        public IRawElementProviderFragment,
                        public IRawElementProviderFragmentRoot,
-                       public IToggleProvider
+                       public IToggleProvider,
+                       public ISelectionItemProvider
 {
 public:
     explicit Provider(Element id) : id_(id) {}
@@ -52,6 +53,10 @@ public:
         else if (riid == __uuidof(IToggleProvider) && id_ == Element::SelectionCheck)
         {
             *object = static_cast<IToggleProvider*>(this);
+        }
+        else if (riid == __uuidof(ISelectionItemProvider) && id_ == Element::ListRow)
+        {
+            *object = static_cast<ISelectionItemProvider*>(this);
         }
         else
             return E_NOINTERFACE;
@@ -86,8 +91,61 @@ public:
             *retVal = static_cast<IToggleProvider*>(this);
             AddRef();
         }
+        else if (patternId == UIA_SelectionItemPatternId && id_ == Element::ListRow)
+        {
+            *retVal = static_cast<ISelectionItemProvider*>(this);
+            AddRef();
+        }
         return S_OK;
     }
+
+    // ISelectionItemProvider: the focused row (the only row materialised in the
+    // tree). IsSelected is read from the snapshot; the actions post to the UI
+    // thread so they run the same selection helpers as Ctrl+Space / Ctrl+click.
+    HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* retVal) override
+    {
+        if (!retVal) return E_INVALIDARG;
+        *retVal = FALSE;
+        SnapshotElement element;
+        if (Find(id_, element)) *retVal = element.selected ? TRUE : FALSE;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE Select() override
+    {
+        return RequestSelection(SelectionAction::Select);
+    }
+
+    HRESULT STDMETHODCALLTYPE AddToSelection() override
+    {
+        return RequestSelection(SelectionAction::Add);
+    }
+
+    HRESULT STDMETHODCALLTYPE RemoveFromSelection() override
+    {
+        return RequestSelection(SelectionAction::Remove);
+    }
+
+    HRESULT STDMETHODCALLTYPE get_SelectionContainer(IRawElementProviderSimple** retVal) override
+    {
+        if (!retVal) return E_INVALIDARG;
+        *retVal = nullptr;
+        if (id_ != Element::ListRow) return S_OK;
+        Provider* container = new (std::nothrow) Provider(Element::List);
+        if (!container) return E_OUTOFMEMORY;
+        *retVal = static_cast<IRawElementProviderSimple*>(container);
+        return S_OK;
+    }
+
+private:
+    HRESULT RequestSelection(SelectionAction action)
+    {
+        if (id_ != Element::ListRow || !gHwnd) return S_OK;
+        PostMessageW(gHwnd, kMessageSelectionAction, static_cast<WPARAM>(action), 0);
+        return S_OK;
+    }
+
+public:
 
     // IToggleProvider: the footer tri-state checkbox. Screen readers use it to
     // say checked / unchecked / mixed and to offer the toggle action.
@@ -138,6 +196,10 @@ public:
         case UIA_IsEnabledPropertyId:
             retVal->vt = VT_BOOL;
             retVal->boolVal = (found && element.enabled) ? VARIANT_TRUE : VARIANT_FALSE;
+            return S_OK;
+        case UIA_SelectionItemIsSelectedPropertyId:
+            retVal->vt = VT_BOOL;
+            retVal->boolVal = (found && element.selected) ? VARIANT_TRUE : VARIANT_FALSE;
             return S_OK;
         case UIA_IsKeyboardFocusablePropertyId:
             retVal->vt = VT_BOOL;
@@ -479,6 +541,27 @@ void NotifyFocus(Element element)
     IRawElementProviderSimple* provider = new (std::nothrow) Provider(element);
     if (!provider) return;
     UiaRaiseAutomationEvent(provider, UIA_AutomationFocusChangedEventId);
+    provider->Release();
+}
+
+void NotifySelectionItem(bool wasSelected, bool nowSelected)
+{
+    if (wasSelected == nowSelected) return;
+    Provider* provider = new (std::nothrow) Provider(Element::ListRow);
+    if (!provider) return;
+
+    VARIANT oldValue;
+    VariantInit(&oldValue);
+    oldValue.vt = VT_BOOL;
+    oldValue.boolVal = wasSelected ? VARIANT_TRUE : VARIANT_FALSE;
+    VARIANT newValue;
+    VariantInit(&newValue);
+    newValue.vt = VT_BOOL;
+    newValue.boolVal = nowSelected ? VARIANT_TRUE : VARIANT_FALSE;
+    UiaRaiseAutomationPropertyChangedEvent(provider, UIA_SelectionItemIsSelectedPropertyId, oldValue, newValue);
+
+    UiaRaiseAutomationEvent(provider, nowSelected ? UIA_SelectionItem_ElementAddedToSelectionEventId
+                                                   : UIA_SelectionItem_ElementRemovedFromSelectionEventId);
     provider->Release();
 }
 

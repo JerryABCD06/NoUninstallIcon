@@ -239,6 +239,9 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
     case a11y::kMessageToggleSelection:
         if (HasSelectionCheck()) ToggleSelectionCheck();  // UIA Toggle() on the footer checkbox
         return 0;
+    case a11y::kMessageSelectionAction:
+        OnSelectionAction(static_cast<int>(wparam));  // UIA SelectionItemPattern action
+        return 0;
     case WM_IME_STARTCOMPOSITION:
         OnImeStartComposition();
         return 0;
@@ -1416,6 +1419,7 @@ bool MainWindow::IsSelectedRow(int row) const
 
 void MainWindow::SelectOnlyRow(int row)
 {
+    const bool wasSelected = IsSelectedRow(row);
     selectedKeys_.clear();
     anchorKey_.clear();
     const std::wstring key = RowKey(row);
@@ -1424,10 +1428,29 @@ void MainWindow::SelectOnlyRow(int row)
         selectedKeys_.insert(key);
         anchorKey_ = key;
     }
+    if (!wasSelected)
+    {
+        // The row went from not selected to selected: IsSelected is snapshot
+        // state, so republish before telling UIA clients it flipped.
+        PublishAccessibility(ComputeLayout());
+        a11y::NotifySelectionItem(false, true);
+    }
+}
+
+void MainWindow::AfterRangeSelection(bool wasFocusSelected)
+{
+    const bool nowFocusSelected = focusRow_ >= 0 && IsSelectedRow(focusRow_);
+    if (wasFocusSelected != nowFocusSelected && focusRow_ >= 0)
+    {
+        PublishAccessibility(ComputeLayout());
+        a11y::NotifySelectionItem(wasFocusSelected, nowFocusSelected);
+    }
+    Announce(i18n::Tf(L"a11y.announce.selectedCount", {std::to_wstring(selectedKeys_.size())}));
 }
 
 void MainWindow::ExtendSelectionTo(int row)
 {
+    const bool wasFocusSelected = focusRow_ >= 0 && IsSelectedRow(focusRow_);
     int anchorRow = RowForKey(anchorKey_);
     if (anchorRow < 0)
     {
@@ -1439,10 +1462,12 @@ void MainWindow::ExtendSelectionTo(int row)
     const int last = std::max(anchorRow, row);
     selectedKeys_.clear();
     for (int r = first; r <= last; ++r) selectedKeys_.insert(RowKey(r));
+    AfterRangeSelection(wasFocusSelected);
 }
 
 void MainWindow::AddSelectionRangeTo(int row)
 {
+    const bool wasFocusSelected = focusRow_ >= 0 && IsSelectedRow(focusRow_);
     int anchorRow = RowForKey(anchorKey_);
     if (anchorRow < 0)
     {
@@ -1452,15 +1477,30 @@ void MainWindow::AddSelectionRangeTo(int row)
     const int first = std::min(anchorRow, row);
     const int last = std::max(anchorRow, row);
     for (int r = first; r <= last; ++r) selectedKeys_.insert(RowKey(r));
+    AfterRangeSelection(wasFocusSelected);
 }
 
 void MainWindow::ToggleSelectionOfRow(int row)
 {
     const std::wstring key = RowKey(row);
     if (key.empty()) return;
+    const bool wasSelected = selectedKeys_.count(key) != 0;
     if (!selectedKeys_.erase(key)) selectedKeys_.insert(key);
     anchorKey_ = key;  // the anchor follows the last Ctrl gesture
     NormalizeAnchor();
+
+    // The state word always travels with the item, single selection or not.
+    if (const ShortcutItem* item = model_->At(row))
+    {
+        const std::wstring count = std::to_wstring(selectedKeys_.size());
+        Announce(i18n::Tf(wasSelected ? L"a11y.announce.deselectedOne" : L"a11y.announce.selectedOne",
+                          {item->displayName, StateWord(*item), count}));
+    }
+    if (focusRow_ == row)
+    {
+        PublishAccessibility(ComputeLayout());
+        a11y::NotifySelectionItem(wasSelected, !wasSelected);
+    }
 }
 
 void MainWindow::NormalizeAnchor()
@@ -1473,16 +1513,54 @@ void MainWindow::NormalizeAnchor()
 
 void MainWindow::SelectAllRows()
 {
+    const bool wasFocusSelected = focusRow_ >= 0 && IsSelectedRow(focusRow_);
     selectedKeys_.clear();
     if (!model_) return;
     for (int row = 0; row < model_->RowCount(); ++row) selectedKeys_.insert(RowKey(row));
     if (anchorKey_.empty() && focusRow_ >= 0) anchorKey_ = RowKey(focusRow_);
+    Announce(i18n::Tf(L"a11y.announce.selectedAll", {std::to_wstring(selectedKeys_.size())}));
+    if (!wasFocusSelected && focusRow_ >= 0)
+    {
+        PublishAccessibility(ComputeLayout());
+        a11y::NotifySelectionItem(false, true);
+    }
 }
 
 void MainWindow::ClearSelectionState()
 {
+    const bool hadSelection = !selectedKeys_.empty();
+    const bool wasFocusSelected = focusRow_ >= 0 && IsSelectedRow(focusRow_);
     selectedKeys_.clear();
     anchorKey_.clear();
+    if (wasFocusSelected && focusRow_ >= 0)
+    {
+        PublishAccessibility(ComputeLayout());
+        a11y::NotifySelectionItem(true, false);
+    }
+    if (hadSelection) Announce(i18n::T(L"a11y.announce.selectionCleared"));
+}
+
+void MainWindow::OnSelectionAction(int action)
+{
+    // SelectionItemPattern's Select / AddToSelection / RemoveFromSelection on the
+    // focused ListRow. It runs the same helpers as Ctrl+Space / Ctrl+click.
+    if (!model_ || focus_ != FocusTarget::List) return;
+    if (focusRow_ < 0 || !model_->At(focusRow_)) return;
+    switch (static_cast<a11y::SelectionAction>(action))
+    {
+    case a11y::SelectionAction::Select:
+        SelectOnlyRow(focusRow_);
+        break;
+    case a11y::SelectionAction::Add:
+        if (!IsSelectedRow(focusRow_)) ToggleSelectionOfRow(focusRow_);
+        break;
+    case a11y::SelectionAction::Remove:
+        if (IsSelectedRow(focusRow_)) ToggleSelectionOfRow(focusRow_);
+        break;
+    default:
+        return;
+    }
+    Invalidate();
 }
 
 void MainWindow::SyncSelection()
@@ -3091,6 +3169,13 @@ void MainWindow::SetPreviewQuery(const std::wstring& text)
     caretVisible_ = true;
     UpdateQuery();
 }
+const wchar_t* MainWindow::StateWord(const ShortcutItem& item) const
+{
+    return (item.managed && item.desiredHidden)
+               ? i18n::T(L"a11y.state.hidden")
+               : (item.hiddenOnDisk ? i18n::T(L"a11y.state.external") : i18n::T(L"a11y.state.visible"));
+}
+
 void MainWindow::PublishAccessibility(const Layout& layout)
 {
     if (!hwnd_) return;
@@ -3257,10 +3342,7 @@ void MainWindow::PublishAccessibility(const Layout& layout)
     const ShortcutItem* row = (model_ && focus_ == FocusTarget::List) ? model_->At(focusRow_) : nullptr;
     if (row)
     {
-        const wchar_t* state = (row->managed && row->desiredHidden)
-                                   ? i18n::T(L"a11y.state.hidden")
-                                   : (row->hiddenOnDisk ? i18n::T(L"a11y.state.external")
-                                                         : i18n::T(L"a11y.state.visible"));
+        const wchar_t* state = StateWord(*row);
 
         // Always name the group: the snapshot is rebuilt on every repaint, so a
         // one-shot group prefix would be gone by the time a screen reader asks.
@@ -3283,6 +3365,7 @@ void MainWindow::PublishAccessibility(const Layout& layout)
         rowElement.bounds = toScreen(rowRect);
         rowElement.controlType = UIA_ListItemControlTypeId;
         rowElement.focused = true;
+        rowElement.selected = IsSelectedRow(focusRow_);
         // Stable per shortcut, so the runtime id changes when the row changes.
         rowElement.identity = static_cast<long long>(std::hash<std::wstring>{}(row->path) & 0x7FFFFFFF);
         rowElement.positionInSet = focusRow_ + 1;
