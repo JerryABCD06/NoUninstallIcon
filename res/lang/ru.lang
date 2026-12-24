@@ -113,3 +113,5 @@ autostart.silent=Следить (без значка)
 menu.hideSelected=Скрыть выбранные ({0})
 menu.showSelected=Показать выбранные ({0})
 status.selected=Выбрано: {0}
+menu.invertSelected=Инвертировать выбранные ({0})
+toast.inverted=Скрыто: {0} · восстановлено: {1}

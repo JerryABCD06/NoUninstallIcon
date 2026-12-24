@@ -113,3 +113,5 @@ autostart.silent=Überwachen (ohne Symbol)
 menu.hideSelected={0} ausgewählte ausblenden
 menu.showSelected={0} ausgewählte einblenden
 status.selected={0} ausgewählt
+menu.invertSelected={0} ausgewählte umkehren
+toast.inverted={0} ausgeblendet · {1} wieder eingeblendet

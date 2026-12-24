@@ -44,6 +44,10 @@ private:
     // One transaction over a set of items: one save, one toast, one undo entry.
     // The uninstall-group button and the multi-selection use it.
     void HandleToggleMany(const std::vector<int>& itemIndices, bool hide);
+    // The same transaction, but each item flips on its own: hidden ones are
+    // restored and the visible ones are hidden (the multi-selection's "invert").
+    void HandleInvertMany(const std::vector<int>& itemIndices);
+    void HandleToggleActions(const std::vector<std::pair<int, bool>>& actions);
     void HandleRestoreAll();
     void HandleHideGroup(bool hide);
     void HandleAutostart(AutostartMode mode);
@@ -68,7 +72,7 @@ private:
     struct LastAction
     {
         std::vector<std::wstring> keys;
-        bool state = false;
+        std::vector<char> states;  // what was applied to each key (1 hidden, 0 shown); undo inverts it
         bool valid = false;
     } last_;
 };

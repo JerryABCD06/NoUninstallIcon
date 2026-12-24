@@ -221,8 +221,12 @@ A toggle goes through one of three paths: `ToggleRow` for a single row (checkbox
 double click), `ToggleSelectedState` for `Space`/`Enter` over the set, and the context
 menu's bulk branch. The last two call `App::HandleToggleMany` — one transaction with one
 save, one toast and one undo entry; it is the same function the uninstall-group button
-now uses. The menu label says *Hide N selected* / *Show N selected* and the two
-open-location items are greyed out while more than one row is selected.
+now uses. The menu offers only what the selection's state allows: *Hide N selected* when
+all are shown, *Show N selected* when all are hidden, and for a mixed selection *Invert N
+selected* on top of both. Invert goes through `App::HandleInvertMany` and the shared
+`HandleToggleActions`, which takes per item `{index, hide}`; `LastAction` keeps one state
+per key so undo can invert each item. The two open-location items are greyed out while
+more than one row is selected.
 
 They are independent: moving the mouse does not move the keyboard focus, and pressing a
 key does not fabricate a hover. Hover is cleared on `WM_MOUSELEAVE`, and a click on a

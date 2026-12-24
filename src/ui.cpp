@@ -2795,16 +2795,23 @@ void MainWindow::ShowContextMenu(int rowIndex, bool fromKeyboard)
     if (!IsSelectedRow(rowIndex)) SelectOnlyRow(rowIndex);
 
     std::vector<std::wstring> selection;  // keys, in row order
-    bool allHidden = true;
+    int hiddenSelected = 0;
     for (int row = 0; row < model_->RowCount(); ++row)
     {
         const ShortcutItem* candidate = model_->At(row);
         if (!candidate || selectedKeys_.count(candidate->key) == 0) continue;
         selection.push_back(candidate->key);
-        if (!(candidate->managed && candidate->desiredHidden)) allHidden = false;
+        if (candidate->managed && candidate->desiredHidden) ++hiddenSelected;
     }
-    const bool multi = selection.size() > 1;
-    const bool willHide = multi ? !allHidden : !(item->managed && item->desiredHidden);
+    const int total = static_cast<int>(selection.size());
+    const bool multi = total > 1;
+    // Several rows selected: offer only what is possible when they all agree (all
+    // shown -> Hide only, all hidden -> Show only). When they are mixed, offer
+    // "Invert N selected" first and both explicit directions below it.
+    const bool allShown = hiddenSelected == 0;
+    const bool allHidden = hiddenSelected == total;
+    const bool mixed = !allShown && !allHidden;
+    const bool willHide = !(item->managed && item->desiredHidden);
     const bool hasTarget = !item->target.empty();
     // The list can be rebuilt while the menu is open, because a scan may finish
     // and replace model items and rows; remember the shortcut, not a pointer.
@@ -2812,18 +2819,26 @@ void MainWindow::ShowContextMenu(int rowIndex, bool fromKeyboard)
     const std::wstring target = item->target;
 
     HMENU menu = CreatePopupMenu();
+    int defaultCommand = 1301;
     if (multi)
     {
-        const std::wstring label = i18n::Tf(willHide ? L"menu.hideSelected" : L"menu.showSelected",
-                                            {std::to_wstring(selection.size())});
-        AppendMenuW(menu, MF_STRING, 1301, label.c_str());
+        const std::wstring count = std::to_wstring(total);
+        if (mixed)
+        {
+            AppendMenuW(menu, MF_STRING, 1304, i18n::Tf(L"menu.invertSelected", {count}).c_str());
+            defaultCommand = 1304;
+        }
+        if (!allHidden) AppendMenuW(menu, MF_STRING, 1301, i18n::Tf(L"menu.hideSelected", {count}).c_str());
+        if (!allShown) AppendMenuW(menu, MF_STRING, 1305, i18n::Tf(L"menu.showSelected", {count}).c_str());
+        if (allShown) defaultCommand = 1301;
+        else if (allHidden) defaultCommand = 1305;
     }
     else
     {
         AppendMenuW(menu, MF_STRING, 1301, willHide ? i18n::T(L"menu.hide") : i18n::T(L"menu.show"));
     }
     // The primary command is the menu default, which renders bold.
-    SetMenuDefaultItem(menu, 1301, FALSE);
+    SetMenuDefaultItem(menu, defaultCommand, FALSE);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     // Opening one location for N selected rows would be noise: greyed out.
     AppendMenuW(menu, MF_STRING | (multi ? MF_GRAYED : 0), 1302, i18n::T(L"menu.open_shortcut"));
@@ -2859,11 +2874,13 @@ void MainWindow::ShowContextMenu(int rowIndex, bool fromKeyboard)
     case 1301:
     case 1302:
     case 1303:
+    case 1304:
+    case 1305:
     {
-        if (command == 1301 && multi)
+        if (multi && (command == 1301 || command == 1304 || command == 1305))
         {
-            // Bulk toggle over the selection captured when the menu opened. Look
-            // each key up again: the model may have been rebuilt meanwhile.
+            // The bulk command over the selection captured when the menu opened.
+            // Look each key up again: the model may have been rebuilt meanwhile.
             std::vector<int> itemIndices;
             for (const std::wstring& wanted : selection)
             {
@@ -2876,7 +2893,17 @@ void MainWindow::ShowContextMenu(int rowIndex, bool fromKeyboard)
                     }
                 }
             }
-            if (!itemIndices.empty() && callbacks.toggleItems) callbacks.toggleItems(itemIndices, willHide);
+            if (!itemIndices.empty())
+            {
+                if (command == 1304)
+                {
+                    if (callbacks.invertItems) callbacks.invertItems(itemIndices);
+                }
+                else if (callbacks.toggleItems)
+                {
+                    callbacks.toggleItems(itemIndices, command == 1301);  // 1301 hide, 1305 show
+                }
+            }
             break;
         }
         // Find the shortcut again: the model may have been rebuilt meanwhile.

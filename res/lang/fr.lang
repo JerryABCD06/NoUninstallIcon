@@ -113,3 +113,5 @@ autostart.silent=Surveiller (sans icône)
 menu.hideSelected=Masquer {0} sélectionnés
 menu.showSelected=Afficher {0} sélectionnés
 status.selected={0} sélectionnés
+menu.invertSelected=Inverser {0} sélectionnés
+toast.inverted={0} masqués · {1} restaurés

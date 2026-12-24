@@ -108,3 +108,5 @@ autostart.silent=監視（トレイ アイコンなし）
 menu.hideSelected=選択した {0} 件を隠す
 menu.showSelected=選択した {0} 件を表示
 status.selected={0} 件選択中
+menu.invertSelected=選択した {0} 件を反転
+toast.inverted={0} 件を非表示 · {1} 件を復元

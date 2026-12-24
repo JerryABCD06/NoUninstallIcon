@@ -158,7 +158,9 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
             item.managed = true;
             item.desiredHidden = true;
             item.hiddenOnDisk = true;
-            last_ = {{item.key}, true, true};
+            last_.keys = {item.key};
+            last_.states = {1};
+            last_.valid = true;
             NotifyShellItem(item.path);
             if (!store_.Save())
             {
@@ -210,7 +212,9 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
             item.managed = false;
             item.desiredHidden = false;
             item.hiddenOnDisk = originallyHidden;
-            last_ = {{item.key}, false, true};
+            last_.keys = {item.key};
+            last_.states = {0};
+            last_.valid = true;
             NotifyShellItem(item.path);
             if (!store_.Save())
             {
@@ -299,7 +303,10 @@ void App::HandleRestoreAll()
     ShowToast(i18n::Tf(L"toast.unhidden", {std::to_wstring(restored)}), false);
 }
 
-void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)
+// The shared body: actions[i] = {item index, hide?}. A uniform hide/show batch and
+// the mixed "invert" both come through here, so they are one transaction item for
+// item, with one save, one toast and one undo step.
+void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
 {
     StateLock stateGuard;  // serialise with the other process
     if (!stateGuard.held())
@@ -315,16 +322,21 @@ void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)
     std::vector<GroupUndo> undo;
 
     int changed = 0;
+    int changedHide = 0;
+    int changedShow = 0;
     std::vector<std::wstring> touched;
+    std::vector<char> applied;  // parallel to touched: 1 = hidden now, 0 = shown now
 
-    if (hide)
     {
         // Same rule as a single hide: every intent is recorded before any file is
         // touched, so a crash in the middle of a batch cannot orphan a shortcut
         // that this tool has no record of.
         bool recordedAny = false;
-        for (int index : itemIndices)
+        for (const auto& action : actions)
         {
+            const int index = action.first;
+            const bool hide = action.second;
+            if (!hide) continue;
             ShortcutItem& item = model_.items[index];
             if (hide == (item.managed && item.desiredHidden)) continue;
             if (store_.Find(item.key)) continue;
@@ -348,10 +360,10 @@ void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)
         }
     }
 
-    // Act on what the list is showing: the header count is the filtered count,
-    // so the button must not reach entries the user cannot see.
-    for (int index : itemIndices)
+    for (const auto& action : actions)
     {
+        const int index = action.first;
+        const bool hide = action.second;
         ShortcutItem& item = model_.items[index];
         if (hide == (item.managed && item.desiredHidden)) continue;
         if (hide)
@@ -390,7 +402,9 @@ void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)
                 undo.push_back({item.path, (attributes & FILE_ATTRIBUTE_HIDDEN) != 0});
                 NotifyShellItem(item.path);
                 touched.push_back(item.key);
+                applied.push_back(1);
                 ++changed;
+                ++changedHide;
             }
             else if (createdHere)
             {
@@ -414,7 +428,9 @@ void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)
                 undo.push_back({item.path, (beforeAttributes & FILE_ATTRIBUTE_HIDDEN) != 0});
                 NotifyShellItem(item.path);
                 touched.push_back(item.key);
+                applied.push_back(0);
                 ++changed;
+                ++changedShow;
             }
         }
     }
@@ -437,11 +453,50 @@ void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)
         return;
     }
     if (changed > 0)
-        last_ = {touched, hide, true};
+    {
+        last_.keys = touched;
+        last_.states = applied;
+        last_.valid = true;
+    }
     else
+    {
         last_.valid = false;
+    }
     window_.ModelChanged();
-    ShowToast(i18n::Tf(hide ? L"toast.hidden" : L"toast.unhidden", {std::to_wstring(changed)}), changed > 0);
+    if (changedHide > 0 && changedShow > 0)
+        ShowToast(i18n::Tf(L"toast.inverted", {std::to_wstring(changedHide), std::to_wstring(changedShow)}), true);
+    else if (changedHide > 0)
+        ShowToast(i18n::Tf(L"toast.hidden", {std::to_wstring(changedHide)}), true);
+    else if (changedShow > 0)
+        ShowToast(i18n::Tf(L"toast.unhidden", {std::to_wstring(changedShow)}), true);
+    else
+    {
+        bool anyHide = false;
+        for (const auto& action : actions) anyHide = anyHide || action.second;
+        ShowToast(i18n::Tf(anyHide ? L"toast.hidden" : L"toast.unhidden", {std::wstring(L"0")}), false);
+    }
+}
+
+void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)
+{
+    std::vector<std::pair<int, bool>> actions;
+    actions.reserve(itemIndices.size());
+    for (int index : itemIndices) actions.emplace_back(index, hide);
+    HandleToggleActions(actions);
+}
+
+void App::HandleInvertMany(const std::vector<int>& itemIndices)
+{
+    std::vector<std::pair<int, bool>> actions;
+    actions.reserve(itemIndices.size());
+    for (int index : itemIndices)
+    {
+        if (index < 0 || index >= static_cast<int>(model_.items.size())) continue;
+        const ShortcutItem& item = model_.items[index];
+        const bool hidden = item.managed && item.desiredHidden;
+        actions.emplace_back(index, !hidden);  // hidden -> show, visible -> hide
+    }
+    HandleToggleActions(actions);
 }
 
 void App::HandleHideGroup(bool hide)
@@ -497,12 +552,14 @@ void App::HandleUndo()
     if (!last_.valid || !stateGuard.held()) return;
     const LastAction action = last_;
     last_.valid = false;
-    for (const auto& key : action.keys)
+    for (size_t k = 0; k < action.keys.size(); ++k)
     {
+        const std::wstring& key = action.keys[k];
+        const bool wasHidden = k < action.states.size() && action.states[k] != 0;
         for (int i = 0; i < static_cast<int>(model_.items.size()); ++i)
         {
             if (model_.items[i].key != key) continue;
-            HandleToggle(i, !action.state, false);  // the undo's own toast must not offer another
+            HandleToggle(i, !wasHidden, false);  // the undo's own toast must not offer another
             break;
         }
     }
@@ -560,6 +617,7 @@ int App::RunGui(int showCommand)
     window_.callbacks.toggleItems = [this](const std::vector<int>& indices, bool hidden) {
         HandleToggleMany(indices, hidden);
     };
+    window_.callbacks.invertItems = [this](const std::vector<int>& indices) { HandleInvertMany(indices); };
     window_.callbacks.rescan = [this]() { HandleRescan(); };
     window_.callbacks.restoreAll = [this]() { HandleRestoreAll(); };
     window_.callbacks.hideUninstallGroup = [this](bool hide) { HandleHideGroup(hide); };

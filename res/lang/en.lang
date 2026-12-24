@@ -108,3 +108,5 @@ autostart.silent=Watch (no tray icon)
 menu.hideSelected=Hide {0} selected
 menu.showSelected=Show {0} selected
 status.selected={0} selected
+menu.invertSelected=Invert {0} selected
+toast.inverted={0} hidden · {1} restored

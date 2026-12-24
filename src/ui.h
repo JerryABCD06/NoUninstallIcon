@@ -12,6 +12,8 @@ struct UiCallbacks
     std::function<void(int itemIndex, bool hidden)> toggleItem;
     // The same for a set of items as one transaction (multi-selection, Space).
     std::function<void(const std::vector<int>& itemIndices, bool hidden)> toggleItems;
+    // Flip each item of the set on its own (the mixed selection's "invert").
+    std::function<void(const std::vector<int>& itemIndices)> invertItems;
     std::function<void()> rescan;
     std::function<void(AutostartMode)> autostartChanged;
     std::function<void(const std::wstring&)> languageChanged;

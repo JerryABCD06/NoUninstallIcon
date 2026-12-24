@@ -89,9 +89,10 @@ Clicking a row only selects it. To hide or unhide it, click its checkbox, double
 the row, or press `Space` / `Enter`. `Ctrl`+click toggles one row in and out of the
 selection, `Shift`+click selects the range from the anchor to the clicked row and
 `Ctrl+Shift`+click adds that range to the selection. With several rows selected, the
-context menu's toggle applies to all of them ("Hide 3 selected" / "Show 3 selected") and
-the two open-location items are greyed out; right-clicking a row outside the selection
-selects just that row first.
+context menu offers only the action that makes sense: "Hide 3 selected" when they are all
+shown, "Show 3 selected" when they are all hidden, and for a mixed selection "Invert 4
+selected" on top of both. The two open-location items are greyed out; right-clicking a
+row outside the selection selects just that row first.
 
 ### Keyboard
 

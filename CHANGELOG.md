@@ -17,9 +17,12 @@ Notable changes, newest first. The format follows
   `Space` / `Enter` now act on the whole selection — all hidden → restore, otherwise
   hide (mixed → hide) — as one transaction: one toast, one undo step (the same
   `HandleToggleMany` the uninstall-group button uses). With several rows selected the
-  context menu reads *Hide N selected* / *Show N selected* and greys out the two
-  open-location items; right-clicking a row outside the selection selects only that row
-  first. The selection is kept by shortcut key, so a rescan or a search reorder cannot
+  context menu adapts to their state: *Hide N selected* only when all are shown, *Show N
+  selected* only when all are hidden; a mixed selection gets *Invert N selected* on top
+  of both (each item flips on its own, still one transaction with one undo step — the
+  undo now keeps a state per key). The two open-location items are greyed out;
+  right-clicking a row outside the selection selects only that row first. The selection
+  is kept by shortcut key, so a rescan or a search reorder cannot
   point it at another row, and a filter drops what it no longer shows. The footer says
   "N selected" while more than one row is selected. While several rows are selected,
   each selected row gets an outline: grey for the rows that do not hold the focus, and the

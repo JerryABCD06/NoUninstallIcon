@@ -108,3 +108,5 @@ autostart.silent=持續監視（無托盤）
 menu.hideSelected=隱藏所選的 {0} 項
 menu.showSelected=顯示所選的 {0} 項
 status.selected=已選 {0} 項
+menu.invertSelected=反選所選的 {0} 項
+toast.inverted=已隱藏 {0} 項 · 已恢復 {1} 項

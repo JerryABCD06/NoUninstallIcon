@@ -113,3 +113,5 @@ autostart.silent=감시(트레이 아이콘 없음)
 menu.hideSelected=선택한 {0}개 숨기기
 menu.showSelected=선택한 {0}개 표시
 status.selected={0}개 선택됨
+menu.invertSelected=선택한 {0}개 반전
+toast.inverted={0}개 숨김 · {1}개 복원

@@ -113,3 +113,5 @@ autostart.silent=Controlla (senza icona)
 menu.hideSelected=Nascondi {0} selezionati
 menu.showSelected=Mostra {0} selezionati
 status.selected={0} selezionati
+menu.invertSelected=Inverti {0} selezionati
+toast.inverted={0} nascosti · {1} ripristinati
