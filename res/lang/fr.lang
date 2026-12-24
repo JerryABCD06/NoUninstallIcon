@@ -134,3 +134,4 @@ group.allUsers=Tous les utilisateurs
 a11y.unhideUninstallGroup=Afficher tous les désinstalleurs de la liste
 a11y.hideHiddenGroup=Masquer toutes les entrées masquées de la liste
 a11y.unhideHiddenGroup=Afficher toutes les entrées masquées de la liste
+status.summaryNoExternal={0} raccourcis · {1} masqués par cet outil

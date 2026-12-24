@@ -129,3 +129,4 @@ group.allUsers=すべてのユーザー
 a11y.unhideUninstallGroup=リスト内のアンインストール項目をすべて表示
 a11y.hideHiddenGroup=リスト内の非表示の項目をすべて非表示に
 a11y.unhideHiddenGroup=リスト内の非表示の項目をすべて表示
+status.summaryNoExternal=全 {0} 件 · このツールで非表示 {1} 件

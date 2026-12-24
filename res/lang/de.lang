@@ -134,3 +134,4 @@ group.allUsers=Alle Benutzer
 a11y.unhideUninstallGroup=Alle Deinstallations-Verknüpfungen in der Liste wieder einblenden
 a11y.hideHiddenGroup=Alle ausgeblendeten Einträge in der Liste ausblenden
 a11y.unhideHiddenGroup=Alle ausgeblendeten Einträge in der Liste wieder einblenden
+status.summaryNoExternal={0} Verknüpfungen · {1} hiermit ausgeblendet

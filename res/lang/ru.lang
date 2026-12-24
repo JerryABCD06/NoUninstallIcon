@@ -134,3 +134,4 @@ group.allUsers=Все пользователи
 a11y.unhideUninstallGroup=Показать все деинсталляторы в списке
 a11y.hideHiddenGroup=Скрыть все скрытые элементы в списке
 a11y.unhideHiddenGroup=Показать все скрытые элементы в списке
+status.summaryNoExternal={0} ярлыков · {1} скрыто этой программой

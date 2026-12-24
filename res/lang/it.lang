@@ -134,3 +134,4 @@ group.allUsers=Tutti gli utenti
 a11y.unhideUninstallGroup=Mostra tutti i programmi di disinstallazione nella lista
 a11y.hideHiddenGroup=Nascondi tutte le voci nascoste della lista
 a11y.unhideHiddenGroup=Mostra tutte le voci nascoste della lista
+status.summaryNoExternal={0} scorciatoie · {1} nascoste da questo strumento

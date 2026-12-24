@@ -129,3 +129,4 @@ group.allUsers=All users
 a11y.unhideUninstallGroup=Unhide all uninstall entries in the list
 a11y.hideHiddenGroup=Hide all hidden entries in the list
 a11y.unhideHiddenGroup=Unhide all hidden entries in the list
+status.summaryNoExternal={0} shortcuts · {1} hidden by this tool

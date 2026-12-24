@@ -129,3 +129,4 @@ group.allUsers=所有使用者
 a11y.unhideUninstallGroup=取消隱藏清單中的全部解除安裝類捷徑
 a11y.hideHiddenGroup=隱藏清單中的全部已隱藏捷徑
 a11y.unhideHiddenGroup=取消隱藏清單中的全部已隱藏捷徑
+status.summaryNoExternal=共 {0} 個捷徑 · 本工具隱藏 {1} 個

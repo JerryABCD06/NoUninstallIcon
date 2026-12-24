@@ -107,6 +107,12 @@ Notable changes, newest first. The format follows
   「全部取消隐藏」, `RebuildDisplay` now demotes the keyboard focus back to the list
   (`DemoteHiddenFocus`) instead of leaving it on a control that is gone.
 
+- **The footer drops the “· hidden elsewhere” tail when there is nothing to report.** With
+  `externalHiddenCount == 0` the summary uses the new two-part string
+  (`status.summaryNoExternal`, e.g. "共 12 个快捷方式 · 本工具隐藏 0 个"), so the dangling
+  middle dot is gone. Any externally hidden shortcut brings the old three-part sentence
+  back. Strings in 11 languages.
+
 ### Fixed
 
 - **UI Automation tree navigation only ever exposed the first control.** In `Navigate`

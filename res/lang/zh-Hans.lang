@@ -129,3 +129,4 @@ group.allUsers=所有用户
 a11y.unhideUninstallGroup=取消隐藏列表中的全部卸载类快捷方式
 a11y.hideHiddenGroup=隐藏列表中的全部已隐藏快捷方式
 a11y.unhideHiddenGroup=取消隐藏列表中的全部已隐藏快捷方式
+status.summaryNoExternal=共 {0} 个快捷方式 · 本工具隐藏 {1} 个

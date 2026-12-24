@@ -134,3 +134,4 @@ group.allUsers=모든 사용자
 a11y.unhideUninstallGroup=목록의 모든 제거 항목 숨기기 해제
 a11y.hideHiddenGroup=목록의 모든 숨긴 항목 숨기기
 a11y.unhideHiddenGroup=목록의 모든 숨긴 항목 숨기기 해제
+status.summaryNoExternal=바로 가기 {0}개 · 이 도구로 숨김 {1}개

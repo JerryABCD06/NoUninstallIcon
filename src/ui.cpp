@@ -1240,9 +1240,15 @@ void MainWindow::DrawFooter(const Layout& layout)
     }
     else
     {
-        status = i18n::Tf(L"status.summary", {std::to_wstring(model_->items.size()),
-                                             std::to_wstring(model_->managedCount),
-                                             std::to_wstring(model_->externalHiddenCount)});
+        // The "hidden elsewhere" tail (and its middle dot) is only there when
+        // there are such shortcuts; with none the summary is the two-part one.
+        if (model_->externalHiddenCount > 0)
+            status = i18n::Tf(L"status.summary", {std::to_wstring(model_->items.size()),
+                                                  std::to_wstring(model_->managedCount),
+                                                  std::to_wstring(model_->externalHiddenCount)});
+        else
+            status = i18n::Tf(L"status.summaryNoExternal", {std::to_wstring(model_->items.size()),
+                                                            std::to_wstring(model_->managedCount)});
     }
 
     const bool multiSelect = HasSelectionCheck();
