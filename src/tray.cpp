@@ -58,7 +58,10 @@ bool AddIcon()
         {
             // Version 4 is what makes the shell report a right click as
             // WM_CONTEXTMENU and put the anchor point in wParam.
+            // It also suppresses the standard hover tooltip unless NIF_SHOWTIP is
+            // asked for: without it the szTip set above is never shown.
             NOTIFYICONDATAW version = gIcon;
+            version.uFlags |= NIF_SHOWTIP;
             version.uVersion = NOTIFYICON_VERSION_4;
             const BOOL versioned = Shell_NotifyIconW(NIM_SETVERSION, &version);
             gVersion4 = versioned ? true : false;

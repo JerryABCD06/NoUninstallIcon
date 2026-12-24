@@ -4,6 +4,14 @@ Notable changes, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **The tray icon shows its hover text again.** `NOTIFYICON_VERSION_4` suppresses the
+  standard tooltip unless `NIF_SHOWTIP` is set in the `NIM_SETVERSION` call, and it was
+  not: the tooltip string had been filled in since the beginning, but the shell never
+  displayed it. `AddIcon` now sets the flag alongside the version.
 ## [0.1.1] - 2026-11-09
 
 ### Fixed
