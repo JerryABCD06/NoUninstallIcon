@@ -114,6 +114,12 @@ Notable changes, newest first. The format follows
   middle dot is gone. Any externally hidden shortcut brings the old three-part sentence
   back. Strings in 11 languages.
 
+- **The search box asks for the text I-beam cursor.** `WM_SETCURSOR` sets `IDC_IBEAM`
+  only while the pointer is inside `layout.search`; a drag that began in the box
+  (`selecting_`) keeps it while the pointer wanders. Everywhere else the message falls
+  through to `DefWindowProc` and the class arrow stays — no other region changes its
+  cursor.
+
 ### Fixed
 
 - **UI Automation tree navigation only ever exposed the first control.** In `Navigate`

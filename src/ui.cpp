@@ -307,6 +307,34 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
         info->ptMinTrackSize.y = static_cast<LONG>(560 * scale_);
         return 0;
     }
+    case WM_SETCURSOR:
+    {
+        // Only the search box asks for the text I-beam cursor; everywhere else the
+        // class cursor (the arrow) stays. selecting_ keeps the beam while a drag
+        // that began in the box wanders outside it.
+        if (LOWORD(lparam) == HTCLIENT)
+        {
+            bool beam = selecting_;
+            if (!beam)
+            {
+                POINT pt{};
+                if (GetCursorPos(&pt))
+                {
+                    ScreenToClient(hwnd_, &pt);
+                    const float fx = static_cast<float>(pt.x) / scale_;
+                    const float fy = static_cast<float>(pt.y) / scale_;
+                    const Layout layout = ComputeLayout();
+                    beam = ContainsPoint(layout.search, fx, fy);
+                }
+            }
+            if (beam)
+            {
+                SetCursor(LoadCursorW(nullptr, IDC_IBEAM));
+                return TRUE;
+            }
+        }
+        break;
+    }
     case WM_DESTROY:
         a11y::Uninstall();
         StopIconWorker();
