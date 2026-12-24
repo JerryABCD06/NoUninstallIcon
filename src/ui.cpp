@@ -538,6 +538,10 @@ MainWindow::Layout MainWindow::ComputeLayout() const
     layout.scrollbar = Rect(width - 12.0f, layout.list.top + 4.0f, width - 4.0f, layout.list.bottom - 4.0f);
 
     float midY = height - kFooterHeight * 0.5f;
+    // While multi-selecting, the footer carries a tri-state checkbox in the same
+    // column as the row checkboxes (same x, same size).
+    layout.footerCheck = Rect(kCheckLeft, midY - kCheckSize * 0.5f, kCheckLeft + kCheckSize,
+                              midY + kCheckSize * 0.5f);
     layout.language = Rect(rightEdge - langButtonWidth_, midY - 15.0f, rightEdge, midY + 15.0f);
 
     float comboRight = layout.language.left - 16.0f;
@@ -987,8 +991,41 @@ void MainWindow::DrawFooter(const Layout& layout)
                                              std::to_wstring(model_->externalHiddenCount)});
     }
 
-    D2D1_RECT_F statusRect = Rect(kPad, layout.footer.top, layout.autostartLabel.left - 24.0f,
-                                  layout.footer.bottom);
+    const bool multiSelect = selectedKeys_.size() > 1 && model_ && !model_->loading;
+    D2D1_RECT_F statusRect = Rect(multiSelect ? kTextLeft : kPad, layout.footer.top,
+                                  layout.autostartLabel.left - 24.0f, layout.footer.bottom);
+    if (multiSelect)
+    {
+        // The tri-state checkbox beside "N selected": checked when every selected
+        // row is hidden, empty when none is, a dash when they differ.
+        int hiddenCount = 0;
+        int selectedCount = 0;
+        for (int row = 0; row < model_->RowCount(); ++row)
+        {
+            const ShortcutItem* item = model_->At(row);
+            if (!item || selectedKeys_.count(item->key) == 0) continue;
+            ++selectedCount;
+            if (item->managed && item->desiredHidden) ++hiddenCount;
+        }
+        const D2D1_RECT_F check = layout.footerCheck;
+        if (hiddenCount == selectedCount)
+        {
+            painter_.FillRound(check, 4.0f, theme_.accent);
+            painter_.Text(kIconCheck, painter_.IconFormat(11.0f), check, theme_.onAccent,
+                          DWRITE_TEXT_ALIGNMENT_CENTER, false);
+        }
+        else if (hiddenCount == 0)
+        {
+            painter_.StrokeRound(check, 4.0f, theme_.checkBorder, 1.0f);
+        }
+        else
+        {
+            painter_.FillRound(check, 4.0f, theme_.accent);
+            const float cy = (check.top + check.bottom) * 0.5f;
+            painter_.FillRound(Rect(check.left + 4.0f, cy - 1.5f, check.right - 4.0f, cy + 1.5f), 1.5f,
+                               theme_.onAccent);
+        }
+    }
     painter_.Text(status, painter_.Format(11.5f, DWRITE_FONT_WEIGHT_NORMAL), statusRect, theme_.textDim);
 
     // Language button.
@@ -1455,18 +1492,29 @@ void MainWindow::SyncSelection()
     if (!anchorKey_.empty() && alive.count(anchorKey_) == 0) anchorKey_.clear();
 }
 
+std::vector<int> MainWindow::SelectedItemIndices(bool* allHidden) const
+{
+    std::vector<int> indices;
+    bool all = true;
+    if (model_)
+    {
+        for (int row = 0; row < model_->RowCount(); ++row)
+        {
+            const ShortcutItem* item = model_->At(row);
+            if (!item || selectedKeys_.count(item->key) == 0) continue;
+            indices.push_back(model_->rows[row]);
+            if (!(item->managed && item->desiredHidden)) all = false;
+        }
+    }
+    if (allHidden) *allHidden = all && !indices.empty();
+    return indices;
+}
+
 void MainWindow::ToggleSelectedState()
 {
     if (!model_) return;
-    std::vector<int> itemIndices;
     bool allHidden = true;
-    for (int row = 0; row < model_->RowCount(); ++row)
-    {
-        const ShortcutItem* item = model_->At(row);
-        if (!item || selectedKeys_.count(item->key) == 0) continue;
-        itemIndices.push_back(model_->rows[row]);
-        if (!(item->managed && item->desiredHidden)) allHidden = false;
-    }
+    const std::vector<int> itemIndices = SelectedItemIndices(&allHidden);
     if (itemIndices.empty())
     {
         // Nothing is selected: the focused row is the one being acted on.
@@ -1480,6 +1528,17 @@ void MainWindow::ToggleSelectedState()
         return;
     }
     if (callbacks.toggleItems) callbacks.toggleItems(itemIndices, hide);
+}
+
+void MainWindow::ToggleSelectionCheck()
+{
+    // The tri-state box left of "N selected": checked -> uncheck them all;
+    // unchecked -> check them all; mixed -> check them all (the Windows tri-state
+    // checkbox goes indeterminate -> checked, not off).
+    bool allHidden = true;
+    const std::vector<int> itemIndices = SelectedItemIndices(&allHidden);
+    if (itemIndices.size() < 2 || !callbacks.toggleItems) return;
+    callbacks.toggleItems(itemIndices, !allHidden);
 }
 
 void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
@@ -1544,6 +1603,14 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
         return;
     }
     SetFocusTarget(FocusTarget::List);
+
+    if (selectedKeys_.size() > 1 &&
+        ContainsPoint(Inset(layout.footerCheck, -kCheckHitPad, -kCheckHitPad), fx, fy))
+    {
+        // The tri-state checkbox beside "N selected".
+        ToggleSelectionCheck();
+        return;
+    }
 
     if (ContainsPoint(layout.rescan, fx, fy))
     {

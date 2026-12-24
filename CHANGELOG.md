@@ -28,7 +28,11 @@ Notable changes, newest first. The format follows
   each selected row gets an outline: grey for the rows that do not hold the focus, and the
   blue focus ring for the focused row. After a mouse click the blue ring is drawn only when
   that focused row is itself selected (Ctrl+click can leave a focused-but-unselected row);
-  the keyboard focus ring on an unselected row is unchanged.
+  the keyboard focus ring on an unselected row is unchanged. While several rows are
+  selected the footer shows a tri-state checkbox in front of "N selected": checked when
+  all selected rows are hidden, empty when none is, a dash when they differ. Clicking it
+  hides all selected rows from the empty or dash state (indeterminate -> checked, the
+  Windows convention) and restores them all when checked.
 
 ### Changed
 

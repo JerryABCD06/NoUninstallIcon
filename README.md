@@ -92,7 +92,10 @@ selection, `Shift`+click selects the range from the anchor to the clicked row an
 context menu offers only the action that makes sense: "Hide 3 selected" when they are all
 shown, "Show 3 selected" when they are all hidden, and for a mixed selection "Invert 4
 selected" on top of both. The two open-location items are greyed out; right-clicking a
-row outside the selection selects just that row first.
+row outside the selection selects just that row first. While several rows are selected
+the footer shows a tri-state checkbox before "N selected": checked when all of them are
+hidden, empty when none is, and a dash when they differ. Clicking an empty box or a dash
+hides them all; clicking a checked box restores them all.
 
 ### Keyboard
 

@@ -98,6 +98,7 @@ private:
         D2D1_RECT_F restoreAll{};
         D2D1_RECT_F list{};
         D2D1_RECT_F footer{};
+        D2D1_RECT_F footerCheck{};  // the tri-state box shown while multi-selecting
         D2D1_RECT_F language{};
         D2D1_RECT_F autostartLabel{};
         D2D1_RECT_F autostartCombo{};
@@ -223,6 +224,12 @@ private:
     // Space / Enter: hide every selected row, or restore it when they are all
     // hidden already. One transaction (see App::HandleToggleMany).
     void ToggleSelectedState();
+    // Item indices of the current selection, plus whether all of them are hidden
+    // already (managed && desiredHidden).
+    std::vector<int> SelectedItemIndices(bool* allHidden = nullptr) const;
+    // The tri-state checkbox in the footer while more than one row is selected:
+    // checked (all hidden) -> show them all; unchecked or mixed -> hide them all.
+    void ToggleSelectionCheck();
 
     void ShowLanguageMenu();
     void ShowAutostartMenu();
