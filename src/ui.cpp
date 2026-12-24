@@ -1581,9 +1581,9 @@ void MainWindow::DrawToast(const Layout& layout)
     // The InfoBar glyphs are small for their em box: at the InfoBar's own 16 DIP the
     // ink was only ~7x5 px in the 20 DIP disc. 22 DIP fills it. With the ink
     // geometrically centred (a +1 DIP right nudge) it still read slightly low-right,
-    // so it is nudged another 0.5 DIP left and 0.5 DIP up from that.
+    // so it is nudged 0.5 DIP left and 1 DIP up from the centred position.
     painter_.Text(glyph, painter_.IconFormat(22.0f),
-                  Rect(disc.left + 0.5f, disc.top - 0.5f, disc.right + 0.5f, disc.bottom - 0.5f), theme_.onAccent,
+                  Rect(disc.left + 0.5f, disc.top - 1.0f, disc.right + 0.5f, disc.bottom - 1.0f), theme_.onAccent,
                   DWRITE_TEXT_ALIGNMENT_CENTER, false);
 
     const float textLeft = disc.right + 12.0f;
