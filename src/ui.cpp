@@ -700,26 +700,12 @@ void MainWindow::DrawList(const Layout& layout)
             }
         }
 
-        // Sticky group header.
-        int stickyIndex = -1;
-        for (int i = 0; i < static_cast<int>(entries_.size()); ++i)
+        // Sticky group header, drawn at the band PinnedHeaderAt describes.
+        const PinnedHeader pin = PinnedHeaderAt(entries_, layout.list.top, scroll_);
+        if (pin.index >= 0)
         {
-            if (!entries_[i].header) continue;
-            if (entries_[i].top <= scroll_) stickyIndex = i;
-            else break;
-        }
-        if (stickyIndex >= 0 && entries_[stickyIndex].top < scroll_ - 0.5f)
-        {
-            float pinnedTop = layout.list.top;
-            for (int i = stickyIndex + 1; i < static_cast<int>(entries_.size()); ++i)
-            {
-                if (!entries_[i].header) continue;
-                float nextTop = layout.list.top + entries_[i].top - scroll_;
-                if (nextTop < pinnedTop + kHeaderHeight) pinnedTop = nextTop - kHeaderHeight;
-                break;
-            }
-            DrawGroupHeader(Rect(layout.list.left, pinnedTop, layout.list.right, pinnedTop + kHeaderHeight),
-                            entries_[stickyIndex].value, true);
+            DrawGroupHeader(Rect(layout.list.left, pin.top, layout.list.right, pin.top + kHeaderHeight),
+                            entries_[pin.index].value, true);
         }
     }
 
@@ -800,16 +786,46 @@ D2D1_RECT_F MainWindow::GroupActionRect(const D2D1_RECT_F& header, int group)
     return Rect(right - labelWidth - 24.0f, header.top + 4.0f, right, header.bottom - 4.0f);
 }
 
-float MainWindow::PinnedHeaderHeightAt(const std::vector<Entry>& entries, float scroll)
+MainWindow::PinnedHeader MainWindow::PinnedHeaderAt(const std::vector<Entry>& entries, float listTop,
+                                                    float scroll)
 {
-    int stickyIndex = -1;
+    PinnedHeader pin;
+
+    // The header whose content position is at or above the scroll offset is the
+    // candidate; it is pinned only once its natural position is strictly above the
+    // top of the list. The half-pixel tolerance keeps it from flickering when the
+    // two are equal.
+    int index = -1;
     for (int i = 0; i < static_cast<int>(entries.size()); ++i)
     {
         if (!entries[i].header) continue;
-        if (entries[i].top <= scroll) stickyIndex = i;
+        if (entries[i].top <= scroll) index = i;
         else break;
     }
-    return (stickyIndex >= 0 && entries[stickyIndex].top < scroll - 0.5f) ? kHeaderHeight : 0.0f;
+    if (index < 0 || entries[index].top >= scroll - 0.5f) return pin;
+
+    float top = listTop;
+    // The next header, as it reaches the top, pushes this one out of the way.
+    for (int i = index + 1; i < static_cast<int>(entries.size()); ++i)
+    {
+        if (!entries[i].header) continue;
+        const float nextTop = listTop + entries[i].top - scroll;
+        if (nextTop < top + kHeaderHeight) top = nextTop - kHeaderHeight;
+        break;
+    }
+
+    pin.index = index;
+    pin.top = top;
+    return pin;
+}
+
+float MainWindow::PinnedHeaderHeightAt(const std::vector<Entry>& entries, float listTop, float scroll)
+{
+    const PinnedHeader pin = PinnedHeaderAt(entries, listTop, scroll);
+    if (pin.index < 0) return 0.0f;
+    // While the next header pushes it out, the band hangs above the list top and
+    // covers less than its full height. What covers the list is what is below it.
+    return std::max(0.0f, pin.top + kHeaderHeight - listTop);
 }
 
 int MainWindow::HeaderGroupAtPoint(float y, D2D1_RECT_F* headerRect) const
@@ -819,30 +835,14 @@ int MainWindow::HeaderGroupAtPoint(float y, D2D1_RECT_F* headerRect) const
     if (y < layout.list.top || y > layout.list.bottom) return -1;
 
     // A sticky header is painted at the top of the list, not at its scrolled
-    // position, so it has to be matched first; DrawList computes the same band.
-    int stickyIndex = -1;
-    for (int i = 0; i < static_cast<int>(entries_.size()); ++i)
+    // position, so it has to be matched first. PinnedHeaderAt is the same
+    // computation DrawList draws from.
+    const PinnedHeader pin = PinnedHeaderAt(entries_, layout.list.top, scroll_);
+    if (pin.index >= 0 && y >= pin.top && y < pin.top + kHeaderHeight)
     {
-        if (!entries_[i].header) continue;
-        if (entries_[i].top <= scroll_) stickyIndex = i;
-        else break;
-    }
-    if (stickyIndex >= 0 && entries_[stickyIndex].top < scroll_ - 0.5f)
-    {
-        float pinnedTop = layout.list.top;
-        for (int i = stickyIndex + 1; i < static_cast<int>(entries_.size()); ++i)
-        {
-            if (!entries_[i].header) continue;
-            float nextTop = layout.list.top + entries_[i].top - scroll_;
-            if (nextTop < pinnedTop + kHeaderHeight) pinnedTop = nextTop - kHeaderHeight;
-            break;
-        }
-        if (y >= pinnedTop && y < pinnedTop + kHeaderHeight)
-        {
-            if (headerRect)
-                *headerRect = Rect(layout.list.left, pinnedTop, layout.list.right, pinnedTop + kHeaderHeight);
-            return entries_[stickyIndex].value;
-        }
+        if (headerRect)
+            *headerRect = Rect(layout.list.left, pin.top, layout.list.right, pin.top + kHeaderHeight);
+        return entries_[pin.index].value;
     }
 
     float contentY = y - layout.list.top + scroll_;
@@ -1425,7 +1425,7 @@ void MainWindow::EnsureVisible(int rowIndex)
     // How much of the top a pinned group header covers at a given scroll offset.
     // It has to be asked about the destination, not the current position: moving
     // up across a group boundary makes a different header become the pinned one.
-    const auto pinnedHeight = [this](float scroll) { return PinnedHeaderHeightAt(entries_, scroll); };
+    const auto pinnedHeight = [this, &layout](float scroll) { return PinnedHeaderHeightAt(entries_, layout.list.top, scroll); };
 
     for (const Entry& entry : entries_)
     {
@@ -1688,7 +1688,7 @@ void MainWindow::HandleListKey(WPARAM key)
         // Only the area below a pinned header is usable, and only rows that are
         // fully on screen count: counting a partially visible row made the next
         // page skip a row that was then never shown.
-        const float topBound = layout.list.top + PinnedHeaderHeightAt(entries_, scroll_);
+        const float topBound = layout.list.top + PinnedHeaderHeightAt(entries_, layout.list.top, scroll_);
         int visible = 0;
         for (const Entry& entry : entries_)
         {
@@ -1855,20 +1855,22 @@ bool MainWindow::HideActionRect(D2D1_RECT_F& rect)
 
     Layout layout = ComputeLayout();
 
-    // Mirror DrawList: a header scrolled past the top is pinned, and the pinned
-    // one is what the user actually sees (and clicks).
-    float top = layout.list.top + entries_[0].top - scroll_;
-    if (entries_[0].top < scroll_)
+    // Where the group-0 header is drawn: pinned at the top when it is the sticky
+    // one, at its natural position when nothing is pinned, and not at all once
+    // another group's header has taken over.
+    const PinnedHeader pin = PinnedHeaderAt(entries_, layout.list.top, scroll_);
+    float top = 0.0f;
+    if (pin.index == 0)
     {
-        float pinnedTop = layout.list.top;
-        for (int i = 1; i < static_cast<int>(entries_.size()); ++i)
-        {
-            if (!entries_[i].header) continue;
-            float nextTop = layout.list.top + entries_[i].top - scroll_;
-            if (nextTop < pinnedTop + kHeaderHeight) pinnedTop = nextTop - kHeaderHeight;
-            break;
-        }
-        top = pinnedTop;
+        top = pin.top;
+    }
+    else if (pin.index < 0)
+    {
+        top = layout.list.top + entries_[0].top - scroll_;
+    }
+    else
+    {
+        return false;
     }
 
     D2D1_RECT_F header = Rect(layout.list.left, top, layout.list.right, top + kHeaderHeight);

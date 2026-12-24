@@ -74,6 +74,16 @@ private:
         float height = 0.0f;
     };
 
+    // The sticky group header at a given scroll offset. Computed once and used by
+    // everything that needs it: drawing, hit testing, keyboard navigation and the
+    // focus ring, so they cannot disagree.
+    struct PinnedHeader
+    {
+        int index = -1;    // index into entries_, or -1 when no header is pinned
+        float top = 0.0f;  // client-space top of the band; above layout.list.top while
+                           // the next header pushes it out
+    };
+
     struct Layout
     {
         D2D1_RECT_F title{};
@@ -124,8 +134,10 @@ private:
     void DrawList(const Layout& layout);
     void DrawGroupHeader(const D2D1_RECT_F& rect, int group, bool sticky);
     D2D1_RECT_F GroupActionRect(const D2D1_RECT_F& header, int group);
-    // How much of the list top a pinned group header covers at this offset.
-    static float PinnedHeaderHeightAt(const std::vector<Entry>& entries, float scroll);
+    // The single computation of the sticky group header for a scroll offset.
+    static PinnedHeader PinnedHeaderAt(const std::vector<Entry>& entries, float listTop, float scroll);
+    // How much of the list top is covered by the pinned header at that offset.
+    static float PinnedHeaderHeightAt(const std::vector<Entry>& entries, float listTop, float scroll);
     int HeaderGroupAtPoint(float y, D2D1_RECT_F* headerRect) const;
     bool AllUninstallHidden() const;
     void DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowIndex, bool focused);

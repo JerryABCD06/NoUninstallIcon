@@ -131,6 +131,16 @@ Everything else in the list is derived from the same offsets: `RowAtPoint` (whic
 not care about x), `EnsureVisible`, the page keys, and the sticky header, which is drawn
 after the rows and paints an opaque band over the row that has scrolled under it.
 
+The sticky band has one computation, `PinnedHeaderAt(entries, listTop, scroll)`: the header
+whose entry has scrolled past the top, its index, and the top of the band — including the
+part where the next group header pushes it out. Drawing, hit testing, `EnsureVisible`, the
+page keys and the Hide-all button all call it (the button reads the single result too, so it
+disappears when the other group's header takes over). Four separate copies of that loop is
+what once let `EnsureVisible` drift out of step with what was painted. `PinnedHeaderHeightAt`
+is a thin wrapper for the two callers that only want the covered height; while a header is
+being pushed out that height is smaller than the full band, and the wrapper reports the
+covered part.
+
 ## Icons
 
 Shell icons are slow to obtain, so they are fetched off the UI thread:
