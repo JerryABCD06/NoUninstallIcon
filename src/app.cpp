@@ -337,6 +337,7 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
         {
             const int index = action.first;
             const bool hide = action.second;
+            if (index < 0 || index >= static_cast<int>(model_.items.size())) continue;
             if (!hide) continue;
             ShortcutItem& item = model_.items[index];
             if (hide == (item.managed && item.desiredHidden)) continue;
@@ -365,6 +366,7 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
     {
         const int index = action.first;
         const bool hide = action.second;
+        if (index < 0 || index >= static_cast<int>(model_.items.size())) continue;
         ShortcutItem& item = model_.items[index];
         if (hide == (item.managed && item.desiredHidden)) continue;
         if (hide)

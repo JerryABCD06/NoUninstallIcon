@@ -224,6 +224,8 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
     case WM_MOUSELEAVE:
         hotRow_ = -1;
         toastHot_ = 0;
+        filterItemHot_ = -1;
+        trackingMouse_ = false;  // ask for TME_LEAVE again next time the pointer enters
         Invalidate();
         return 0;
     case WM_LBUTTONDOWN:
@@ -252,6 +254,16 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
     {
         float x = static_cast<float>(GET_X_LPARAM(lparam)) / scale_;
         float y = static_cast<float>(GET_Y_LPARAM(lparam)) / scale_;
+        // The second press arrives as WM_LBUTTONDBLCLK instead of WM_LBUTTONDOWN,
+        // so the guards at the top of OnLeftDown do not run for it: an overlay
+        // (About card, filter flyout, toast) or the scrollbar would let a double
+        // click act on the row underneath.
+        if (aboutOpen_ || filterMenuOpen_) return 0;
+        const Layout layout = ComputeLayout();
+        if (toastVisible_ && ContainsPoint(layout.toast, x, y)) return 0;
+        if (contentHeightCache_ > (layout.list.bottom - layout.list.top) + 1.0f &&
+            ContainsPoint(layout.scrollbar, x, y))
+            return 0;
         D2D1_RECT_F band{};
         if (HeaderGroupAtPoint(y, &band) >= 0) return 0;  // the header is on top
         int row = RowAtPoint(y, nullptr);
@@ -616,6 +628,7 @@ void MainWindow::RebuildDisplay()
     }
     contentHeightCache_ = y;
     if (refound >= 0) focusRow_ = refound;
+    else if (!focusedKey.empty()) focusRow_ = -1;  // the focused shortcut is filtered out
     ClampScroll();
     if (focusRow_ >= model_->RowCount()) focusRow_ = model_->RowCount() - 1;
     // Rows appear after the scan; give the focused list something to point at.
@@ -1076,7 +1089,7 @@ void MainWindow::ApplyFilter(FilterMode mode)
     Invalidate();
     PublishAccessibility(ComputeLayout());
     a11y::NotifyFocus(a11y::Element::FilterButton);
-    if (changed && focus_ == FocusTarget::Filter)
+    if (changed && focus_ == FocusTarget::Filter && model_ && model_->filter == mode)
         Announce(i18n::Tf(L"filter.announce", {i18n::T(FilterLabelKey(mode))}));
 }
 
@@ -2046,6 +2059,9 @@ void MainWindow::SelectAllRows()
     selectedKeys_.clear();
     if (!model_) return;
     for (int row = 0; row < model_->RowCount(); ++row) selectedKeys_.insert(RowKey(row));
+    // Ctrl+A after Esc has no focused row: adopt row 0 so the anchor (and the
+    // next Shift range) starts from something the user can see.
+    if (focusRow_ < 0 && model_->RowCount() > 0) focusRow_ = 0;
     if (anchorKey_.empty() && focusRow_ >= 0) anchorKey_ = RowKey(focusRow_);
     Announce(i18n::Tf(L"a11y.announce.selectedAll", {std::to_wstring(selectedKeys_.size())}));
     if (!wasFocusSelected && focusRow_ >= 0)
@@ -2161,8 +2177,14 @@ void MainWindow::ToggleSelectedState()
     {
         movedKey = RowKey(focusRow_);
         oldGroup = model_->GroupOfRow(focusRow_);
-        if (focusRow_ + 1 < model_->RowCount()) successorKey = RowKey(focusRow_ + 1);
-        else if (focusRow_ - 1 >= 0) successorKey = RowKey(focusRow_ - 1);
+        // The neighbour that will still be there afterwards: every selected row
+        // moves to another group in this filter, so take the closest row that is
+        // not part of the selection (the previously used next row may itself have
+        // been selected and moved to the hidden group).
+        for (int r = focusRow_ + 1; r < model_->RowCount() && successorKey.empty(); ++r)
+            if (!IsSelectedRow(r)) successorKey = RowKey(r);
+        for (int r = focusRow_ - 1; r >= 0 && successorKey.empty(); --r)
+            if (!IsSelectedRow(r)) successorKey = RowKey(r);
     }
 
     if (itemIndices.empty())
@@ -2422,7 +2444,7 @@ void MainWindow::OnLeftUp(int x, int y)
 
 void MainWindow::OnMouseWheel(int delta)
 {
-    if (aboutOpen_) return;
+    if (aboutOpen_ || filterMenuOpen_) return;
     ScrollTo(scroll_ - delta / 120.0f * kRowHeight * 2.4f);
 }
 
@@ -3523,7 +3545,7 @@ size_t MainWindow::CaretFromX(float x, const Layout& layout)
 
 void MainWindow::OnRightClick(int x, int y)
 {
-    if (aboutOpen_) return;
+    if (aboutOpen_ || filterMenuOpen_) return;  // the flyout is modal for the mouse too
 
     float fx = static_cast<float>(x) / scale_;
     float fy = static_cast<float>(y) / scale_;
@@ -3622,9 +3644,13 @@ void MainWindow::ShowSystemMenu(const POINT& screenPoint)
         InsertMenuItemW(popup, static_cast<UINT>(i), TRUE, &item);
     }
 
+    // Same foreground handshake as the other menus: without it the popup may not
+    // dismiss on an outside click when the window was not foreground.
+    SetForegroundWindow(hwnd_);
     const int command = TrackPopupMenu(popup, TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPoint.x, screenPoint.y, 0,
                                        hwnd_, nullptr);
     DestroyMenu(popup);
+    PostMessageW(hwnd_, WM_NULL, 0, 0);
     if (command) PostMessageW(hwnd_, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
 }
 

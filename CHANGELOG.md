@@ -155,6 +155,18 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Edge-case mouse/keyboard guards after the 0.2.0 additions.** A second press that
+  arrives as `WM_LBUTTONDBLCLK` skipped the About-card / filter-flyout / toast /
+  scrollbar guards and could toggle a row behind them. The filter flyout also let the
+  wheel and right-click through to the list. `WM_MOUSELEAVE` now resets the tracking
+  flag (hover states no longer stick after the first leave), and the system-menu popup
+  does the same foreground handshake as the other menus.
+- **Selection edge cases.** With several rows selected, Space in 已隐藏 could move the
+  focus to a selected shortcut that had just moved to the hidden group; the successor
+  is now the nearest unselected row. A search that filters out the focused shortcut now
+  clears the focus row instead of leaving it on the unrelated row at that index. A
+  filter whose save fails no longer announces success.
+
 - **The tray tooltip is asserted after the v4 switch.** `NIF_SHOWTIP` is a v4 flag and
   putting it only in the `NIM_SETVERSION` call turned out not to be reliable: after
   some starts the icon had no hover text. Now, once the version call succeeds, the
