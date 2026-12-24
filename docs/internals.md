@@ -90,9 +90,11 @@ handles the caption-button hit test itself (returning the HT code), and that is 
 runs the hover animation and the Snap Layouts flyout; our `WM_NCHITTEST` covers the
 rest of the band and the edges, and is the fallback wherever DWM declines.
 
-Right-clicking the band: `DefWindowProc` turns the `HTCAPTION` `WM_NCRBUTTONUP` into
-`WM_CONTEXTMENU`; `HandleMessage` recognises the point as the band (client y below
-`kTitleBandHeight`) and calls `ShowSystemMenu`. It copies the `GetSystemMenu` items —
+Right-clicking the band: a real right-click arrives as `WM_NCRBUTTONUP` with
+`HTCAPTION` (the code our `WM_NCHITTEST` gives the band) — DefWindowProc's default
+showed nothing here. `HandleMessage` handles that message directly and calls
+`ShowSystemMenu` at the lparam point; `WM_CONTEXTMENU` with a point in the band (the
+synthesised path) takes the same branch. It copies the `GetSystemMenu` items —
 localized text and command ids — into a popup of its own and calls `TrackPopupMenu` on
 that; the raw system-menu handle fails with `ERROR_INVALID_MENU_HANDLE` (1401) while
 PowerToys' Always On Top is running. The chosen id is posted as `WM_SYSCOMMAND`, and

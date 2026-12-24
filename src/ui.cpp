@@ -229,6 +229,18 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
     case WM_RBUTTONUP:
         OnRightClick(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
         return 0;
+    case WM_NCRBUTTONUP:
+        // A real right-click on the caption band arrives as NC messages with
+        // HTCAPTION (our WM_NCHITTEST gives the band that code). DefWindowProc's
+        // default would show the system menu here but it comes to nothing (its
+        // popup fails while PowerToys' Always On Top is running), so do it
+        // ourselves: the cloned system menu from ShowSystemMenu.
+        if (wparam == HTCAPTION || wparam == HTSYSMENU)
+        {
+            ShowSystemMenu(POINT{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
+            return 0;
+        }
+        break;
     case WM_LBUTTONDBLCLK:
     {
         float x = static_cast<float>(GET_X_LPARAM(lparam)) / scale_;
