@@ -879,7 +879,10 @@ void MainWindow::DrawToolbar(const Layout& layout)
     drawButton(layout.rescan, i18n::T(L"action.rescan"), hotControl_ == 1);
     drawButton(layout.restoreAll, i18n::T(L"action.restore_all"), hotControl_ == 2);
 
-    painter_.Line(D2D1::Point2F(0.0f, 132.0f), D2D1::Point2F(static_cast<float>(clientWidth_) / scale_, 132.0f),
+    // Layout-derived: this used to be a literal 132 (old toolbar bottom 116 + 16)
+    // that no longer matched once the caption band moved the content down.
+    const float dividerY = layout.search.bottom + 16.0f;
+    painter_.Line(D2D1::Point2F(0.0f, dividerY), D2D1::Point2F(static_cast<float>(clientWidth_) / scale_, dividerY),
                   theme_.stroke);
 }
 

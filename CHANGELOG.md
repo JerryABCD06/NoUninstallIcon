@@ -141,6 +141,13 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **The toolbar divider follows the layout again.** `DrawHeader` drew its horizontal
+  rule at a literal y = 132 (old toolbar bottom 116 + 16), which the caption band had
+  left behind above the toolbar. It is now `layout.search.bottom + 16` and sits below
+  the toolbar like everything else. (Audit of the remaining vertical positions: they
+  all come from the Layout rects or `kTitleBandHeight` — `ClampScroll` and
+  `ComputeLayout` both add the band to the 136 list top.)
+
 - **UI Automation tree navigation only ever exposed the first control.** In `Navigate`
   the `else if` after `for (...) if (exists(i)) target = i;` bound to the inner `if` (a
   dangling `else`), so `NextSibling` / `PreviousSibling` never ran for root children:
