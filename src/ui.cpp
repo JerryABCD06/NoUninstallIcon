@@ -27,6 +27,11 @@ constexpr float kRowHeight = 48.0f;
 constexpr float kHeaderHeight = 34.0f;
 
 constexpr float kFooterHeight = 46.0f;
+// The blank band at the top of our window where the caption used to be. The
+// system caption buttons (DWM still draws them: WS_CAPTION stays, WM_NCCALCSIZE
+// only gives the client the whole window) sit in its top-right; it is the drag
+// area. The content is laid out below it.
+constexpr float kTitleBandHeight = 32.0f;
 constexpr float kRadius = 6.0f;
 constexpr float kCheckLeft = 28.0f;
 constexpr float kCheckSize = 20.0f;
@@ -179,6 +184,14 @@ LRESULT CALLBACK MainWindow::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPA
 
 LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
 {
+    // The window keeps WS_CAPTION and reclaims only the caption band in
+    // WM_NCCALCSIZE, so the caption buttons DWM draws are still the system's.
+    // The DWM gets first claim on every message: that is what drives their
+    // hover / press visuals and the Snap Layouts flyout. It declines most
+    // messages, which then take the normal path below.
+    LRESULT dwmResult = 0;
+    if (DwmDefWindowProc(hwnd_, message, wparam, lparam, &dwmResult)) return dwmResult;
+
     switch (message)
     {
     case WM_CREATE:
@@ -334,6 +347,73 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
             }
         }
         break;
+    }
+    case WM_NCCALCSIZE:
+        if (wparam == TRUE)
+        {
+            // The client area covers the whole window: no system caption strip. But
+            // WS_CAPTION is kept in the style — that is what makes DWM go on
+            // drawing the real minimize / maximize / close buttons over our client
+            // (and report them in DWMWA_CAPTION_BUTTON_BOUNDS). A maximized window's
+            // window rect overhangs the monitor by the resize border, so use the
+            // work area there instead.
+            // Maximized too: client = the whole window rect, even though the
+            // top overhangs the work area by the resize border. Leaving any
+            // non-client strip along the top makes DwmDefWindowProc decline
+            // the caption-button hit test there, and then the buttons get
+            // their tooltip but no hover animation.
+            return 0;
+        }
+        break;
+    case WM_NCHITTEST:
+    {
+        // With the client covering the window the system no longer hit-tests the
+        // frame, so do it: the caption buttons are still DWM's (their real HT
+        // codes → click, Snap Layouts flyout); the blank top band is the caption
+        // (drag, double-click, system menu); the outer edge resizes; the rest is
+        // ordinary client. (DwmDefWindowProc has already declined this message
+        // at the top of HandleMessage.)
+        POINT pt{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        RECT wr{};
+        GetWindowRect(hwnd_, &wr);
+        const int x = pt.x - wr.left;
+        const int y = pt.y - wr.top;
+        const int w = wr.right - wr.left;
+        const int h = wr.bottom - wr.top;
+
+        RECT buttons{};
+        if (SUCCEEDED(DwmGetWindowAttribute(hwnd_, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof(buttons))) &&
+            buttons.right > buttons.left && buttons.bottom > buttons.top &&
+            x >= buttons.left && x < buttons.right && y >= buttons.top && y < buttons.bottom)
+        {
+            const int slot = (x - buttons.left) * 3 / (buttons.right - buttons.left);
+            return slot == 0 ? HTMINBUTTON : (slot == 1 ? HTMAXBUTTON : HTCLOSE);
+        }
+
+        if (!IsZoomed(hwnd_))
+        {
+            const UINT dpi = GetDpiForWindow(hwnd_);
+            const int bx = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
+                           GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            const int by = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
+                           GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            const bool left = x < bx, right = x >= w - bx, top = y < by, bottom = y >= h - by;
+            if (top && left) return HTTOPLEFT;
+            if (top && right) return HTTOPRIGHT;
+            if (bottom && left) return HTBOTTOMLEFT;
+            if (bottom && right) return HTBOTTOMRIGHT;
+            if (left) return HTLEFT;
+            if (right) return HTRIGHT;
+            if (top) return HTTOP;
+            if (bottom) return HTBOTTOM;
+        }
+
+        // Client coordinates: when maximized our client starts inside the window
+        // rect by the resize-border amount, while wr is the overhanging rect.
+        POINT origin{};
+        ClientToScreen(hwnd_, &origin);
+        if (pt.y - origin.y < static_cast<int>(kTitleBandHeight * scale_)) return HTCAPTION;
+        break;  // DefWindowProc → HTCLIENT for the content
     }
     case WM_DESTROY:
         a11y::Uninstall();
@@ -497,7 +577,7 @@ void MainWindow::RebuildDisplay()
 void MainWindow::ClampScroll()
 {
     float height = static_cast<float>(clientHeight_) / scale_;
-    float view = height - (kFooterHeight + 136.0f);
+    float view = height - (kFooterHeight + kTitleBandHeight + 136.0f);
     if (view < 0.0f) view = 0.0f;
     float maxScroll = std::max(0.0f, contentHeightCache_ - view);
     scroll_ = ClampF(scroll_, 0.0f, maxScroll);
@@ -610,22 +690,27 @@ MainWindow::Layout MainWindow::ComputeLayout() const
     float width = static_cast<float>(clientWidth_) / scale_;
     float height = static_cast<float>(clientHeight_) / scale_;
 
-    layout.title = Rect(kPad, 12.0f, width - kPad, 46.0f);
-    layout.subtitle = Rect(kPad, 46.0f, width - kPad, 64.0f);
-    layout.search = Rect(kPad, kToolbarTop, kPad + 380.0f, kToolbarTop + kToolbarHeight);
+    // Our own top band, where the window would have had its caption. The system
+    // caption buttons (DWM still draws them because WS_CAPTION stays) live in the
+    // top-right of it; the rest is the drag area. Everything below is the content.
+    const float top = kTitleBandHeight;
+    layout.title = Rect(kPad, top + 12.0f, width - kPad, top + 46.0f);
+    layout.subtitle = Rect(kPad, top + 46.0f, width - kPad, top + 64.0f);
+    const float toolbarTop = top + kToolbarTop;
+    layout.search = Rect(kPad, toolbarTop, kPad + 380.0f, toolbarTop + kToolbarHeight);
     layout.searchText = Rect(layout.search.left + 34.0f, layout.search.top, layout.search.right - 30.0f,
                              layout.search.bottom);
     // The funnel button sits right after the search field (a 32 DIP square,
     // vertically centred in the 36 DIP toolbar row).
-    layout.filterButton = Rect(layout.search.right + 8.0f, kToolbarTop + 2.0f, layout.search.right + 40.0f,
-                               kToolbarTop + kToolbarHeight - 2.0f);
+    layout.filterButton = Rect(layout.search.right + 8.0f, toolbarTop + 2.0f, layout.search.right + 40.0f,
+                               toolbarTop + kToolbarHeight - 2.0f);
 
     float rightEdge = width - kPad;
-    layout.rescan = Rect(rightEdge - rescanWidth_, kToolbarTop, rightEdge, kToolbarTop + kToolbarHeight);
-    layout.restoreAll = Rect(layout.rescan.left - 8.0f - restoreAllWidth_, kToolbarTop, layout.rescan.left - 8.0f,
-                             kToolbarTop + kToolbarHeight);
+    layout.rescan = Rect(rightEdge - rescanWidth_, toolbarTop, rightEdge, toolbarTop + kToolbarHeight);
+    layout.restoreAll = Rect(layout.rescan.left - 8.0f - restoreAllWidth_, toolbarTop, layout.rescan.left - 8.0f,
+                             toolbarTop + kToolbarHeight);
 
-    layout.list = Rect(0.0f, 136.0f, width, height - kFooterHeight);
+    layout.list = Rect(0.0f, top + 136.0f, width, height - kFooterHeight);
     layout.footer = Rect(0.0f, height - kFooterHeight, width, height);
     layout.scrollbar = Rect(width - 12.0f, layout.list.top + 4.0f, width - 4.0f, layout.list.bottom - 4.0f);
 
@@ -648,7 +733,7 @@ MainWindow::Layout MainWindow::ComputeLayout() const
     layout.toastUndo = Rect(layout.toast.right - 96.0f, layout.toast.top + 8.0f, layout.toast.right - 16.0f,
                             layout.toast.bottom - 8.0f);
 
-    layout.aboutButton = Rect(width - kPad - aboutButtonWidth_, 12.0f, width - kPad, 48.0f);
+    layout.aboutButton = Rect(width - kPad - aboutButtonWidth_, top + 12.0f, width - kPad, top + 48.0f);
 
     const float dialogWidth = dialogWidth_;
     const float dialogHeight = 232.0f;

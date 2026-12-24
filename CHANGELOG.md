@@ -75,6 +75,19 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **The window's caption strip is gone; the system frame and its three buttons stay.**
+  `WM_NCCALCSIZE` gives the client the whole window, so the top 32 DIP
+  (`kTitleBandHeight`) is ours: a blank band with the Mica backdrop showing through, the
+  content laid out below it. `WS_CAPTION` is never removed — that is what keeps DWM
+  drawing the real minimize / maximize / close buttons over the band. `WM_NCHITTEST`
+  restores what the default frame would have hit-tested: the caption button cluster
+  (`DWMWA_CAPTION_BUTTON_BOUNDS`, split in thirds) gives `HTMINBUTTON` / `HTMAXBUTTON` /
+  `HTCLOSE`, the rest of the band is `HTCAPTION` (drag, double-click, system menu), the
+  outer edge resizes. `DwmDefWindowProc` gets first claim on every message — that is
+  what keeps the buttons' hover / press animation and the Snap Layouts flyout working.
+  When maximized the client still covers the window rect's 9 px overhang: pulled in to
+  the work area, DWM stops hit-testing the buttons there and they only show a tooltip.
+
 - **Clicking a row selects it; it no longer toggles.** The checkbox is the toggle now
   (clicked directly; its hit area is grown 4 DIP on each side), and a double click on the
   row toggles too. Double click no longer opens the shortcut's location — that stays in

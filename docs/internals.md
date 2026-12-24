@@ -60,6 +60,29 @@ Three DWM attributes are set when the window is created:
 All three are best effort: on Windows 10 the calls fail and the window draws on whatever
 the desktop shows through the transparent clear. Nothing in the layout depends on Mica.
 
+## The caption band
+
+The window keeps `WS_CAPTION` — that is what keeps DWM drawing the real minimize /
+maximize / close buttons — but `WM_NCCALCSIZE` returns 0, so the client covers the whole
+window and the system does not paint a caption strip. The top `kTitleBandHeight`
+(32 DIP) of the client is the blank band that replaces it: Mica shows through, the DWM
+buttons sit in its top-right, and `ComputeLayout` starts everything else (title,
+toolbar, list) below it. `ClampScroll` adds the same height.
+
+`WM_NCHITTEST` restores what the default frame would have hit-tested: the caption
+button cluster comes from `DWMWA_CAPTION_BUTTON_BOUNDS` (thirds → `HTMINBUTTON`,
+`HTMAXBUTTON`, `HTCLOSE`), the rest of the band is `HTCAPTION` (drag, double-click,
+system menu), the outer edge (not while maximized) gives the resize codes, the rest
+falls through to `HTCLIENT`. In a maximized window the client is still the whole window
+rect, whose top overhangs the work area by the resize border: pulled in to the work area
+the client leaves a non-client strip along the top, and `DwmDefWindowProc` then declines
+the caption-button hit test — the buttons show their tooltip but no hover animation.
+
+`HandleMessage` calls `DwmDefWindowProc` first on every message. In the normal state it
+handles the caption-button hit test itself (returning the HT code), and that is what
+runs the hover animation and the Snap Layouts flyout; our `WM_NCHITTEST` covers the
+rest of the band and the edges, and is the fallback wherever DWM declines.
+
 ## The painter
 
 `Painter` is a thin wrapper over an `ID2D1RenderTarget`:
