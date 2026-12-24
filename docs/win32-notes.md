@@ -5,9 +5,10 @@ Everything here is something that failed at least once during development.
 
 ## The window
 
-- A single top-level `WS_POPUP` window with `WS_EX_NOREDIRECTIONBITMAP`. There are no
-  child HWNDs: the list, search box, buttons, dropdowns and dialogs are all drawn by
-  hand and hit-tested by rectangle.
+- A single top-level `WS_OVERLAPPEDWINDOW` window (`WS_CAPTION` kept; see *The caption
+  band* below) with `WS_EX_NOREDIRECTIONBITMAP`. There are no child HWNDs: the list,
+  search box, buttons, dropdowns and dialogs are all drawn by hand and hit-tested by
+  rectangle.
 - Rendering is D3D11 → DXGI swap chain → Direct2D device context, composed with
   DirectComposition (`DCompositionCreateDevice`, `CreateTargetForHwnd`).
 - Mica is requested through `DwmSetWindowAttribute`; when the system refuses it the
@@ -20,6 +21,79 @@ Everything here is something that failed at least once during development.
 - IME: `WM_IME_STARTCOMPOSITION` / `COMPOSITION` / `ENDCOMPOSITION` are handled and the
   composition string is drawn at the caret. `WM_IME_CHAR` is swallowed, because the
   result already arrives through the composition message.
+
+## The caption band
+
+The window has no visible title strip: the system caption area belongs to the client and
+our own header starts at the very top. The frame, the rounded corners, Mica and — this
+is the point — the real system minimize / maximize / close buttons stay.
+
+**The trick is that `WS_CAPTION` is never removed.** `WM_NCCALCSIZE` only gives the
+client more room; DWM keeps drawing the caption buttons it would normally draw and keeps
+reporting them in `DWMWA_CAPTION_BUTTON_BOUNDS`. The usual custom-frame recipe (drop
+`WS_CAPTION` too) does lose the buttons on Windows 10/11. The supported way to keep them
+is the Windows App SDK's AppWindowTitleBar, which was not wanted as a dependency.
+
+**The geometry.** For a normal window the client is the window rect minus the invisible
+resize border on the left / right / bottom (`SM_CXSIZEFRAME + SM_CXPADDEDBORDER`: 9 px at
+120 dpi), with the top still at the window top. That border has to stay non-client: DWM
+lays the caption buttons out against the *visible* frame. With the client covering the
+whole window rect the buttons ended one border-width short of the right edge — visible
+as a gap beside the close button's hover fill. When maximized the same left / right /
+bottom inset applies, but the top stays at the window-rect top: the 9 px overhang above
+the work area stays in the client. Pulling that top in (client = the work area) leaves
+a non-client strip along the top, and then `DwmDefWindowProc` declines the
+caption-button hit test — the buttons show their tooltip but no hover animation. So
+normal and maximized are the same formula except for the top.
+
+The top `kTitleBandHeight` (32 DIP) of the client is the blank band that replaces the
+caption. Mica shows through it, the DWM buttons sit in its top-right, and
+`ComputeLayout` puts the title, toolbar, list etc. below it (`ClampScroll` adds the same
+height). After the shift a divider in `DrawHeader` was still a literal y = 132 and sat
+above the toolbar for a while; it is now `layout.search.bottom + 16`.
+
+**Hit testing.** With the client covering the caption, `DefWindowProc` no longer
+hit-tests the frame, so `WM_NCHITTEST` does it: the caption button cluster comes from
+`DWMWA_CAPTION_BUTTON_BOUNDS`, split in thirds → `HTMINBUTTON` / `HTMAXBUTTON` /
+`HTCLOSE`; the rest of the band → `HTCAPTION` (drag, double-click, edge snap, system
+menu); the outer border → the resize codes (not while maximized); everything else falls
+through to `HTCLIENT`. The band check is in client coordinates — when maximized the
+client origin is not the window origin.
+
+**`DwmDefWindowProc` gets first claim on every message.** That is what runs the caption
+buttons' hover / press animation and the Windows 11 Snap Layouts flyout. Without it the
+message fell straight to our own hit test: the buttons lit up only while pressed, and
+maximizing lost the hover entirely. Calling it for `WM_NCHITTEST` alone is not enough
+(it declines that one) — the caption-button state is driven from the other messages it
+sees.
+
+**Starting maximized** needs nothing special: `WM_NCCALCSIZE` has no zoomed branch (one
+formula for both states); the only `IsZoomed` check is the live resize-border guard in
+`WM_NCHITTEST`. Checked with `Start-Process -WindowStyle Maximized`: `IsZoomed` true,
+window 1938×1038 at (−9,−9), client 1920×1029, hit codes 8/9/20.
+
+### The system menu
+
+`WM_NCRBUTTONUP` with `HTCAPTION` is the real right-click on the band (not
+`WM_CONTEXTMENU` — `DefWindowProc` did not produce one here). It used to fall through
+to DefWindowProc, which showed nothing. `HandleMessage` now handles it directly:
+`ShowSystemMenu` at the lparam point. A `WM_CONTEXTMENU` whose point is in the band
+(the synthesised / touch path) takes the same branch. Alt+Space goes through the
+native SC_KEYMENU path untouched.
+
+`ShowSystemMenu` does **not** use the `GetSystemMenu` HMENU directly: while PowerToys'
+Always On Top is running, `TrackPopupMenu` on it fails with
+`ERROR_INVALID_MENU_HANDLE` (1401) (a known PowerToys bug, reproduced here). It clones
+the items into its own popup with `GetMenuItemInfoW` + `InsertMenuItemW`: the
+localized text with its `&` mnemonics, `fType` / `fState`, the command id and
+`hbmpItem` — the stock `HBMMENU_POPUP_*` icons for restore / minimize / maximize /
+close (`AppendMenuW` only carried the text). The chosen id is posted as `WM_SYSCOMMAND`.
+
+Checked with a real right-click: the menu appears at the cursor, icons are drawn,
+还原 is grayed while the window is normal, and pressing the `X` mnemonic runs 最大化.
+
+Not defended: shell extensions that inject submenu / owner-draw items into the system
+menu; Windows 10 and high contrast were not tried.
 
 ## Popup menus and dark mode
 
