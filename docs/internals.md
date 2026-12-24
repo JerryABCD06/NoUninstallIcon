@@ -63,11 +63,15 @@ the desktop shows through the transparent clear. Nothing in the layout depends o
 ## The caption band
 
 The window keeps `WS_CAPTION` — that is what keeps DWM drawing the real minimize /
-maximize / close buttons — but `WM_NCCALCSIZE` returns 0, so the client covers the whole
-window and the system does not paint a caption strip. The top `kTitleBandHeight`
-(32 DIP) of the client is the blank band that replaces it: Mica shows through, the DWM
-buttons sit in its top-right, and `ComputeLayout` starts everything else (title,
-toolbar, list) below it. `ClampScroll` adds the same height.
+maximize / close buttons — but `WM_NCCALCSIZE` takes the caption strip away: for a
+normal window the client is the window rect minus the invisible resize border on the
+left / right / bottom (`SM_CXSIZEFRAME + SM_CXPADDEDBORDER`); the top stays at the
+window top. Keeping that border non-client is what makes the caption buttons end flush
+with the window's visible right edge — a client that covered the whole window rect had
+a 9 px strip to the right of the close button's hover fill. The top `kTitleBandHeight`
+(32 DIP) of the client is the blank band that replaces the caption: Mica shows through,
+the DWM buttons sit in its top-right, and `ComputeLayout` starts everything else
+(title, toolbar, list) below it. `ClampScroll` adds the same height.
 
 `WM_NCHITTEST` restores what the default frame would have hit-tested: the caption
 button cluster comes from `DWMWA_CAPTION_BUTTON_BOUNDS` (thirds → `HTMINBUTTON`,

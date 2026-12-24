@@ -351,17 +351,34 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
     case WM_NCCALCSIZE:
         if (wparam == TRUE)
         {
-            // The client area covers the whole window: no system caption strip. But
-            // WS_CAPTION is kept in the style — that is what makes DWM go on
-            // drawing the real minimize / maximize / close buttons over our client
-            // (and report them in DWMWA_CAPTION_BUTTON_BOUNDS). A maximized window's
-            // window rect overhangs the monitor by the resize border, so use the
-            // work area there instead.
-            // Maximized too: client = the whole window rect, even though the
-            // top overhangs the work area by the resize border. Leaving any
-            // non-client strip along the top makes DwmDefWindowProc decline
-            // the caption-button hit test there, and then the buttons get
-            // their tooltip but no hover animation.
+            auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+            if (IsZoomed(hwnd_))
+            {
+                // Maximized: client = the whole window rect, even though the top
+                // overhangs the work area by the resize border. Leaving any
+                // non-client strip along the top makes DwmDefWindowProc decline
+                // the caption-button hit test there, and then the buttons get
+                // their tooltip but no hover animation.
+                return 0;
+            }
+            // Not maximized: the client is the window rect without the invisible
+            // resize border on the left / right / bottom — the visible frame a
+            // normal window shows. Without the inset our client was wider than
+            // the frame DWM lays the caption buttons out against, leaving a gap
+            // between the close button's hover fill and the window edge. The top
+            // stays at the window top: our own band replaces the caption.
+            //
+            // WS_CAPTION is kept in the style throughout: that is what makes DWM
+            // go on drawing the real minimize / maximize / close buttons over our
+            // client (and report them in DWMWA_CAPTION_BUTTON_BOUNDS).
+            const UINT dpi = GetDpiForWindow(hwnd_);
+            const int bx = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
+                           GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            const int by = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
+                           GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            params->rgrc[0].left += bx;
+            params->rgrc[0].right -= bx;
+            params->rgrc[0].bottom -= by;
             return 0;
         }
         break;
