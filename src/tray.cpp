@@ -66,6 +66,17 @@ bool AddIcon()
             const BOOL versioned = Shell_NotifyIconW(NIM_SETVERSION, &version);
             gVersion4 = versioned ? true : false;
             gIconVisible = true;
+            // NIF_SHOWTIP is a v4 flag: the NIM_SETVERSION call alone does not
+            // reliably turn the tooltip on (it was seen missing after some starts).
+            // After the version is in force, assert it again with an explicit
+            // NIM_MODIFY that carries NIF_TIP and NIF_SHOWTIP; the shell keeps the
+            // tooltip then. (A later NIM_MODIFY without NIF_SHOWTIP clears it.)
+            if (versioned)
+            {
+                NOTIFYICONDATAW showTip = gIcon;
+                showTip.uFlags |= NIF_SHOWTIP;
+                Shell_NotifyIconW(NIM_MODIFY, &showTip);
+            }
             LogLineF(L"tray: added (attempt=%d version4=%d)", attempt, versioned ? 1 : 0);
             return true;
         }

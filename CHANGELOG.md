@@ -155,6 +155,12 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **The tray tooltip is asserted after the v4 switch.** `NIF_SHOWTIP` is a v4 flag and
+  putting it only in the `NIM_SETVERSION` call turned out not to be reliable: after
+  some starts the icon had no hover text. Now, once the version call succeeds, the
+  tooltip is re-asserted with a `NIM_MODIFY` carrying `NIF_TIP | NIF_SHOWTIP` (the
+  shell treats that flag as sticky and a later MODIFY without it drops the tooltip).
+
 - **Right-clicking the caption band opens the Windows window menu.** A real right-click
   on the band arrives as `WM_NCRBUTTONUP` with `HTCAPTION`; it fell through to
   DefWindowProc, which showed nothing (its popup fails while PowerToys' Always On Top
