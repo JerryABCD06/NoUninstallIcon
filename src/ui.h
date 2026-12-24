@@ -211,6 +211,8 @@ private:
     void ExtendSelectionTo(int row);
     void AddSelectionRangeTo(int row);
     void ToggleSelectionOfRow(int row);
+    // When exactly one row is selected the anchor is that row.
+    void NormalizeAnchor();
     void SelectAllRows();
     void ClearSelectionState();
     void SyncSelection();

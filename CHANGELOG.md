@@ -34,6 +34,10 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **The footer names the single selected row, not the focus.** After a `Ctrl`+click took a row out of the
+  selection the footer showed that just-clicked (focused) row's path, although another row was
+  the one selected. With exactly one row selected the footer now reads that row's path.
+
 - **Icons no longer stall behind everything you scrolled past.** The icon queue was
   first-come-first-served and served by one worker: a fast scroll enqueued every row that
   passed by, so the rows actually on screen waited for all of them — and a single slow
@@ -63,6 +67,10 @@ Notable changes, newest first. The format follows
 ## [0.1.1] - 2026-11-09
 
 ### Fixed
+
+- **The footer names the single selected row, not the focus.** After a `Ctrl`+click took a row out of the
+  selection the footer showed that just-clicked (focused) row's path, although another row was
+  the one selected. With exactly one row selected the footer now reads that row's path.
 
 - **Clicking a row after scrolling no longer jumps the list to the top.** Every click that
   was not on the search box went through `SetFocusTarget(List)`, whose "no row yet" branch

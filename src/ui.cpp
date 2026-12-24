@@ -960,6 +960,21 @@ void MainWindow::DrawFooter(const Layout& layout)
     {
         status = i18n::Tf(L"status.selected", {std::to_wstring(selectedKeys_.size())});
     }
+    else if (selectedKeys_.size() == 1)
+    {
+        // Name what is selected, not what has the focus. After a Ctrl+click takes
+        // a row out of the selection the focus sits on that removed row while
+        // another row is the one (single) selected row; focusRow_ would name the
+        // row just clicked (stuck on the previous item).
+        for (int row = 0; row < model_->RowCount(); ++row)
+        {
+            if (!IsSelectedRow(row)) continue;
+            status = model_->At(row)->path;
+            break;
+        }
+        if (status.empty() && focusRow_ >= 0 && model_->At(focusRow_))
+            status = model_->At(focusRow_)->path;
+    }
     else if (focusRow_ >= 0 && model_->At(focusRow_))
     {
         status = model_->At(focusRow_)->path;
@@ -1402,6 +1417,15 @@ void MainWindow::ToggleSelectionOfRow(int row)
     if (key.empty()) return;
     if (!selectedKeys_.erase(key)) selectedKeys_.insert(key);
     anchorKey_ = key;  // the anchor follows the last Ctrl gesture
+    NormalizeAnchor();
+}
+
+void MainWindow::NormalizeAnchor()
+{
+    // With exactly one row selected the anchor is that row: the next Shift range
+    // must start from the row the user sees selected, not from a row that a
+    // Ctrl+click (or Ctrl+Space) just took out of the selection.
+    if (selectedKeys_.size() == 1) anchorKey_ = *selectedKeys_.begin();
 }
 
 void MainWindow::SelectAllRows()
