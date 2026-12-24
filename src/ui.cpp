@@ -1578,9 +1578,12 @@ void MainWindow::DrawToast(const Layout& layout)
     const float discLeft = toast.left + 16.0f;
     const D2D1_RECT_F disc = Rect(discLeft, centerY - 10.0f, discLeft + 20.0f, centerY + 10.0f);
     painter_.FillRound(disc, 10.0f, discColor);
-    // The InfoBar glyphs are drawn at 16 DIP (InfoBarIconFontSize); at 11 they came out
-    // far too small and thin.
-    painter_.Text(glyph, painter_.IconFormat(16.0f), disc, theme_.onAccent, DWRITE_TEXT_ALIGNMENT_CENTER, false);
+    // The InfoBar glyphs are small for their em box: at the InfoBar's own 16 DIP the
+    // ink was only ~7x5 px in the 20 DIP disc. 22 DIP fills it, and the ink sits
+    // 1 DIP left of the em-box centre, so the text rect is nudged right by 1.
+    painter_.Text(glyph, painter_.IconFormat(22.0f),
+                  Rect(disc.left + 1.0f, disc.top, disc.right + 1.0f, disc.bottom), theme_.onAccent,
+                  DWRITE_TEXT_ALIGNMENT_CENTER, false);
 
     const float textLeft = disc.right + 12.0f;
     const float textRight = toastUndoable_ ? layout.toastUndo.left - 8.0f : layout.toastClose.left - 8.0f;

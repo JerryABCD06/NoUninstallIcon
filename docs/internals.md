@@ -146,8 +146,10 @@ both always agree on where a control is.
 seconds. It is drawn the way a WinUI InfoBar would be: a neutral card (`dialogBg`) with
 a 1 DIP `dialogStroke` border, radius 8, the filter flyout's soft shadow, 48 DIP tall;
 a 20 DIP severity disc (`success` / `critical` / `accent`) with the glyph WinUI's
-InfoBar uses for it, at its 16 DIP size: Segoe Fluent Icons F13E (check), F13D
-(error ✕) and F13F (plain i). The E946 Info and E783 ErrorBadge glyphs draw their own
+InfoBar uses for it: Segoe Fluent Icons F13E (check), F13D (error ✕) and F13F
+(plain i), at 22 DIP — the InfoBar glyphs are small for their em box (16 DIP gave a
+~7x5 px ink in the 20 DIP disc). Their ink sits 1 DIP left of the em-box centre, so the
+text rect is nudged 1 DIP right. The E946 Info and E783 ErrorBadge glyphs draw their own
 ring, which doubles the disc; the InfoBar glyphs are the ring-less ones meant for the
 filled disc. Text is 13 DIP primary. Undo is an accent link-like
 button whose width is measured from `toast.undo` in `RefreshText` (`toastUndoWidth_`)
