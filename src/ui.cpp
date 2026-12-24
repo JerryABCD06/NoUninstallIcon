@@ -3750,11 +3750,13 @@ void MainWindow::PublishAccessibility(const Layout& layout)
         const wchar_t* state = StateWord(*row);
 
         // Always name the group: the snapshot is rebuilt on every repaint, so a
-        // one-shot group prefix would be gone by the time a screen reader asks.
-        // The prefix follows the filter (same GroupLabel the visible header uses),
-        // so a regrouping is spoken correctly the next time the row is read.
+        // one-shot group would be gone by the time a screen reader asks.
+        // The group follows the shortest, most useful part — the shortcut's own
+        // name — and then the state: "{name}, {group}, {state}". Hearing the group
+        // first delayed the name; the group comes from the same GroupLabel the
+        // visible header paints, so a regrouping is spoken correctly next read.
         const std::wstring group = GroupLabel(model_->GroupOfRow(focusRow_));
-        std::wstring rowName = i18n::Tf(L"a11y.rowGrouped", {group, row->displayName, state});
+        std::wstring rowName = i18n::Tf(L"a11y.rowGrouped", {row->displayName, group, state});
 
         D2D1_RECT_F rowRect = layout.list;
         for (const Entry& entry : entries_)

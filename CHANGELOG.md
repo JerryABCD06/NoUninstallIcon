@@ -64,8 +64,9 @@ Notable changes, newest first. The format follows
   hide-all / restore action (the name says which); it applies to that group's currently
   shown rows. Grouping is recomputed on every model change (so hiding a row under 已隐藏
   moves it to the 已隐藏 group at once) and the focus follows the same shortcut key
-  across the reorder. Row names for UIA use the group label of the current filter as
-  their prefix (e.g. "已隐藏，卸载360极速浏览器X，已隐藏") and the group action button's
+  across the reorder. A UIA row name reads "{name}，{group}，{state}" — the shortcut's
+  own name first, then the group label of the current filter, then the state (e.g.
+  "卸载360极速浏览器X，已隐藏，已隐藏"); the group action button's
   accessible name follows filter and state.
 - **UIA: the ListItem is no longer walked twice.** `Navigate`'s root-level child
   enumeration also returned `ListRow`, which is a child of `List`; the new filter button
@@ -102,7 +103,7 @@ Notable changes, newest first. The format follows
   of the whole list), and the single selection follows it so the next Space acts on that
   neighbour. It is one rule (`FocusAfterHiddenMove`), not a spot fix per call site;
   `AnnounceFocus` raises the normal focus-changed event so Narrator reads the neighbour
-  with its group prefix. Other filters, where a toggle does not move rows, are unchanged
+  with its group label after the name. Other filters, where a toggle does not move rows, are unchanged
   (focus stays on the same shortcut). Also: when the group action button disappears after
   「全部取消隐藏」, `RebuildDisplay` now demotes the keyboard focus back to the list
   (`DemoteHiddenFocus`) instead of leaving it on a control that is gone.
