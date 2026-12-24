@@ -140,6 +140,19 @@ window:
 `ComputeLayout()` is called at the start of drawing and at the start of hit testing, so
 both always agree on where a control is.
 
+### The toast
+
+`ShowToast(text, undoable, severity)` shows the action feedback above the footer for six
+seconds. It is drawn the way a WinUI InfoBar would be: a neutral card (`dialogBg`) with
+a 1 DIP `dialogStroke` border, radius 8, the filter flyout's soft shadow, 48 DIP tall;
+a 20 DIP severity disc (`success` / `critical` / `accent`) with an inverse glyph
+(check / error badge / info) and 13 DIP primary text. Undo is an accent link-like
+button whose width is measured from `toast.undo` in `RefreshText` (`toastUndoWidth_`)
+and gets a hover fill; a 32 DIP ✕ (`toastClose`) dismisses. `toastHot_` (0 none,
+1 undo, 2 close) is set from `OnMouseMove` and cleared on `WM_MOUSELEAVE`, on dismiss
+and when the timer hides the toast. The timer, the click-through blocking and the undo
+callback are the same as in the old dark snackbar.
+
 ## The display list
 
 The list is not built from the model on every frame. `RebuildDisplay()` converts

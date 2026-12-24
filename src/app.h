@@ -55,7 +55,7 @@ private:
     void HandleUndo();
     void HandleRescan();
     int ApplyDesired(bool notify, int* failed = nullptr);
-    void ShowToast(const std::wstring& text, bool undoable);
+    void ShowToast(const std::wstring& text, bool undoable, ToastSeverity severity = ToastSeverity::Info);
 
     std::wstring capturePath_;
     int previewFocus_ = -1;

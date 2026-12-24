@@ -25,8 +25,8 @@ struct Theme
     D2D1_COLOR_F toggleOn{};
     D2D1_COLOR_F toggleKnob{};
     D2D1_COLOR_F badge{};
-    D2D1_COLOR_F toastBg{};
-    D2D1_COLOR_F toastText{};
+    D2D1_COLOR_F success{};   // toast success disc (Fluent SystemFillColorSuccess)
+    D2D1_COLOR_F critical{};  // toast error disc   (Fluent SystemFillColorCritical)
     D2D1_COLOR_F scrim{};
     D2D1_COLOR_F dialogBg{};
     D2D1_COLOR_F dialogStroke{};

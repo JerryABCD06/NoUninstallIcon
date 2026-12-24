@@ -146,7 +146,7 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
                 store_.Erase(item.key);
                 MergeRecords();
                 window_.ModelChanged();
-                ShowToast(i18n::T(L"error.store"), false);
+                ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
                 return;
             }
         }
@@ -184,10 +184,10 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
                 NotifyShellItem(item.path);
                 MergeRecords();
                 window_.ModelChanged();
-                ShowToast(i18n::T(L"error.store"), false);
+                ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
                 return;
             }
-            ShowToast(i18n::Tf(L"toast.hiddenItem", {item.displayName}), undoable);
+            ShowToast(i18n::Tf(L"toast.hiddenItem", {item.displayName}), undoable, ToastSeverity::Success);
             if (window_.Handle())
                 window_.Announce(i18n::Tf(L"a11y.announce.hidden", {item.displayName}));
         }
@@ -198,7 +198,7 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
                 store_.Erase(item.key);
                 store_.Save();  // the intent record must not outlive the attempt
             }
-            ShowToast(i18n::Tf(L"toast.failed", {L"1"}), false);
+            ShowToast(i18n::Tf(L"toast.failed", {L"1"}), false, ToastSeverity::Error);
         }
     }
     else
@@ -231,21 +231,21 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
                 last_.valid = false;
                 MergeRecords();
                 window_.ModelChanged();
-                ShowToast(i18n::T(L"error.store"), false);
+                ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
                 return;
             }
             // A shortcut that was already hidden before this tool touched it stays
             // hidden; say so instead of letting the user think nothing happened.
             ShowToast(i18n::Tf(originallyHidden ? L"toast.stillHiddenItem" : L"toast.shownItem",
                                {item.displayName}),
-                      undoable);
+                      undoable, originallyHidden ? ToastSeverity::Info : ToastSeverity::Success);
             if (window_.Handle())
                 window_.Announce(i18n::Tf(originallyHidden ? L"a11y.announce.stillHidden" : L"a11y.announce.shown",
                                           {item.displayName}));
         }
         else
         {
-            ShowToast(i18n::Tf(L"toast.failed", {L"1"}), false);
+            ShowToast(i18n::Tf(L"toast.failed", {L"1"}), false, ToastSeverity::Error);
         }
     }
 
@@ -295,13 +295,13 @@ void App::HandleRestoreAll()
         last_.valid = false;
         MergeRecords();
         window_.ModelChanged();
-        ShowToast(i18n::T(L"error.store"), false);
+        ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
         return;
     }
     last_.valid = false;
     MergeRecords();
     window_.ModelChanged();
-    ShowToast(i18n::Tf(L"toast.unhidden", {std::to_wstring(restored)}), false);
+    ShowToast(i18n::Tf(L"toast.unhidden", {std::to_wstring(restored)}), false, ToastSeverity::Success);
 }
 
 // The shared body: actions[i] = {item index, hide?}. A uniform hide/show batch and
@@ -356,7 +356,7 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
             store_.Records() = beforeRecords;
             MergeRecords();
             window_.ModelChanged();
-            ShowToast(i18n::T(L"error.store"), false);
+            ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
             return;
         }
     }
@@ -450,7 +450,7 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
         last_.valid = false;
         MergeRecords();
         window_.ModelChanged();
-        ShowToast(i18n::T(L"error.store"), false);
+        ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
         return;
     }
     if (changed > 0)
@@ -477,7 +477,7 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
         for (const auto& action : actions) anyHide = anyHide || action.second;
         toastText = i18n::Tf(anyHide ? L"toast.hidden" : L"toast.unhidden", {std::wstring(L"0")});
     }
-    ShowToast(toastText, changed > 0);
+    ShowToast(toastText, changed > 0, changed > 0 ? ToastSeverity::Success : ToastSeverity::Info);
     // The same sentence the toast shows, spoken: a batch change otherwise has no
     // voice (single-row toggles already announce through HandleToggle).
     if (changed > 0 && window_.Handle()) window_.Announce(toastText);
@@ -583,9 +583,9 @@ void App::HandleRescan()
     StartScan();
 }
 
-void App::ShowToast(const std::wstring& text, bool undoable)
+void App::ShowToast(const std::wstring& text, bool undoable, ToastSeverity severity)
 {
-    if (window_.Handle()) window_.ShowToast(text, undoable);
+    if (window_.Handle()) window_.ShowToast(text, undoable, severity);
 }
 
 int App::ApplyDesired(bool notify, int* failed)
@@ -640,7 +640,7 @@ int App::RunGui(int showCommand)
         {
             store_.Load();  // only a read, for the rollback below
             window_.SetLanguageQuiet(store_.Settings().language);
-            window_.ShowToast(i18n::T(L"error.store"), false);
+            window_.ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
             return;
         }
         store_.Load();  // a concurrent restore may have changed the file
@@ -651,7 +651,7 @@ int App::RunGui(int showCommand)
         // say so and put the interface back to what the file actually says.
         LogLine(L"language: could not be saved, restoring the stored one");
         window_.SetLanguageQuiet(previous);
-        window_.ShowToast(i18n::T(L"error.store"), false);
+        window_.ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
     };
     window_.callbacks.filterChanged = [this](FilterMode mode) {
         StateLock stateGuard;
@@ -660,7 +660,7 @@ int App::RunGui(int showCommand)
             store_.Load();  // only a read, for the rollback below
             model_.filter = store_.Settings().filter;
             window_.RebuildDisplay();
-            window_.ShowToast(i18n::T(L"error.store"), false);
+            window_.ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
             return;
         }
         store_.Load();  // a concurrent save may have changed the file
@@ -671,7 +671,7 @@ int App::RunGui(int showCommand)
         LogLine(L"filter: could not be saved, restoring the stored one");
         model_.filter = previous;
         window_.RebuildDisplay();
-        window_.ShowToast(i18n::T(L"error.store"), false);
+        window_.ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
     };
     window_.callbacks.undo = [this]() { HandleUndo(); };
     window_.callbacks.openLocation = [this](int index) { HandleOpenLocation(index); };
@@ -681,7 +681,7 @@ int App::RunGui(int showCommand)
         {
             LogLineF(L"Autostart change failed: %s", AutostartLastError().c_str());
             window_.SetAutostartMode(store_.Settings().autostart);
-            window_.ShowToast(i18n::T(L"error.task"), false);
+            window_.ShowToast(i18n::T(L"error.task"), false, ToastSeverity::Error);
             return;
         }
         {
@@ -691,7 +691,7 @@ int App::RunGui(int showCommand)
                 // The task may have changed, but the setting was not recorded, so
                 // do not publish a mode that will not survive the next launch.
                 window_.SetAutostartMode(store_.Settings().autostart);
-                window_.ShowToast(i18n::T(L"error.store"), false);
+                window_.ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
                 return;
             }
             store_.Load();
@@ -701,7 +701,7 @@ int App::RunGui(int showCommand)
                 LogLine(L"autostart: could not be saved, keeping the stored mode");
                 store_.Load();  // back to what the file actually says
                 window_.SetAutostartMode(store_.Settings().autostart);
-                window_.ShowToast(i18n::T(L"error.store"), false);
+                window_.ShowToast(i18n::T(L"error.store"), false, ToastSeverity::Error);
                 // Put the sign-in task back in line with the stored mode, or the
                 // next launch would install a task for a setting that was never saved.
                 const AutostartMode stored = store_.Settings().autostart;
@@ -737,7 +737,7 @@ int App::RunGui(int showCommand)
                 {
                     launched = false;
                     LogLineF(L"mode: watcher launch failed: %lld", static_cast<long long>(started));
-                    window_.ShowToast(i18n::T(L"error.watcher"), false);
+                    window_.ShowToast(i18n::T(L"error.watcher"), false, ToastSeverity::Error);
                 }
             }
         }
@@ -808,7 +808,7 @@ int App::RunGui(int showCommand)
             if (started <= 32)
             {
                 LogLineF(L"watcher launch failed: %lld", static_cast<long long>(started));
-                window_.ShowToast(i18n::T(L"error.watcher"), false);
+                window_.ShowToast(i18n::T(L"error.watcher"), false, ToastSeverity::Error);
             }
             else
             {

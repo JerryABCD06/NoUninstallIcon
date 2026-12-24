@@ -48,6 +48,7 @@ constexpr wchar_t kIconMinus[] = L"\uE738";  // WinUI's indeterminate CheckBox g
 constexpr wchar_t kIconGlobe[] = L"\uE774";
 constexpr wchar_t kIconInfo[] = L"\uE946";
 constexpr wchar_t kIconFilter[] = L"\uE71C";  // Fluent Filter (the funnel)
+constexpr wchar_t kIconError[] = L"\uE783";   // ErrorBadge (the toast error disc)
 
 constexpr int kFilterOptionCount = 4;
 constexpr FilterMode kFilterModes[kFilterOptionCount] = {FilterMode::None, FilterMode::Hidden, FilterMode::Uninstall,
@@ -217,6 +218,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
         return 0;
     case WM_MOUSELEAVE:
         hotRow_ = -1;
+        toastHot_ = 0;
         Invalidate();
         return 0;
     case WM_LBUTTONDOWN:
@@ -663,6 +665,7 @@ void MainWindow::OnTimer(UINT_PTR id)
     {
         KillTimer(hwnd_, 2);
         toastVisible_ = false;
+        toastHot_ = 0;
         Invalidate();
     }
     else if (id == 3)
@@ -705,6 +708,12 @@ void MainWindow::RefreshText()
     // does not leave one button visibly wider than the other.
     rescanWidth_ = std::max(72.0f, painter_.TextWidth(i18n::T(L"action.rescan"), aboutFormat, 320.0f) + 24.0f);
     restoreAllWidth_ = std::max(72.0f, painter_.TextWidth(i18n::T(L"action.restore_all"), aboutFormat, 320.0f) + 24.0f);
+
+    // The toast's Undo button: a Fluent link-style button sized to its label
+    // ("Rückgängig" is much wider than "撤销"), with 24 DIP of horizontal padding.
+    toastUndoWidth_ = std::max(56.0f, painter_.TextWidth(i18n::T(L"toast.undo"),
+                                                         painter_.Format(13.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD), 240.0f) +
+                                         24.0f);
 
     // The About card grows with its longest line instead of clipping it.
     {
@@ -772,11 +781,15 @@ MainWindow::Layout MainWindow::ComputeLayout() const
     float labelRight = layout.autostartCombo.left - 8.0f;
     layout.autostartLabel = Rect(labelRight - autostartLabelWidth_, midY - 12.0f, labelRight, midY + 12.0f);
 
-    // Wider than before: the toast now carries a shortcut name.
+    // Fluent InfoBar-like toast: 48 DIP tall, a measured Undo button and a 32 DIP
+    // dismiss button at the right end (both inset 8 from the card edge).
     float toastWidth = std::min(680.0f, width - 64.0f);
-    layout.toast = Rect((width - toastWidth) * 0.5f, layout.footer.top - 60.0f,
+    layout.toast = Rect((width - toastWidth) * 0.5f, layout.footer.top - 64.0f,
                         (width + toastWidth) * 0.5f, layout.footer.top - 16.0f);
-    layout.toastUndo = Rect(layout.toast.right - 96.0f, layout.toast.top + 8.0f, layout.toast.right - 16.0f,
+    const float toastRight = layout.toast.right - 8.0f;
+    layout.toastClose = Rect(toastRight - 32.0f, layout.toast.top + 8.0f, toastRight, layout.toast.bottom - 8.0f);
+    const float toastUndoRight = layout.toastClose.left - 4.0f;
+    layout.toastUndo = Rect(toastUndoRight - toastUndoWidth_, layout.toast.top + 8.0f, toastUndoRight,
                             layout.toast.bottom - 8.0f);
 
     layout.aboutButton = Rect(width - kPad - aboutButtonWidth_, top + 12.0f, width - kPad, top + 48.0f);
@@ -1530,17 +1543,52 @@ void MainWindow::DrawScrollbar(const Layout& layout)
 
 void MainWindow::DrawToast(const Layout& layout)
 {
-    painter_.FillRound(layout.toast, 8.0f, theme_.toastBg);
-    D2D1_RECT_F textRect = Rect(layout.toast.left + 16.0f, layout.toast.top,
-                                toastUndoable_ ? layout.toastUndo.left - 8.0f : layout.toast.right - 16.0f,
-                                layout.toast.bottom);
-    painter_.Text(toastText_, painter_.Format(12.5f, DWRITE_FONT_WEIGHT_NORMAL), textRect, theme_.toastText);
+    const D2D1_RECT_F& toast = layout.toast;
+
+    // A Fluent InfoBar-like card: a neutral surface that follows the theme, a 1 DIP
+    // stroke and a soft shadow — not the always-dark Material snackbar. The shadow
+    // is the filter flyout's.
+    painter_.FillRound(Rect(toast.left + 2.0f, toast.top + 5.0f, toast.right - 2.0f, toast.bottom + 6.0f), 10.0f,
+                       D2D1_COLOR_F{0.0f, 0.0f, 0.0f, 0.16f});
+    painter_.FillRound(toast, 8.0f, theme_.dialogBg);
+    painter_.StrokeRound(toast, 8.0f, theme_.dialogStroke, 1.0f);
+
+    // Severity disc: a 20 DIP filled circle with an inverse glyph (WinUI InfoBar):
+    // success = green check, error = critical badge, information = accent "i".
+    D2D1_COLOR_F discColor = theme_.accent;
+    const wchar_t* glyph = kIconInfo;
+    if (toastSeverity_ == ToastSeverity::Success)
+    {
+        discColor = theme_.success;
+        glyph = kIconCheck;
+    }
+    else if (toastSeverity_ == ToastSeverity::Error)
+    {
+        discColor = theme_.critical;
+        glyph = kIconError;
+    }
+    const float centerY = (toast.top + toast.bottom) * 0.5f;
+    const float discLeft = toast.left + 16.0f;
+    const D2D1_RECT_F disc = Rect(discLeft, centerY - 10.0f, discLeft + 20.0f, centerY + 10.0f);
+    painter_.FillRound(disc, 10.0f, discColor);
+    painter_.Text(glyph, painter_.IconFormat(11.0f), disc, theme_.onAccent, DWRITE_TEXT_ALIGNMENT_CENTER, false);
+
+    const float textLeft = disc.right + 12.0f;
+    const float textRight = toastUndoable_ ? layout.toastUndo.left - 8.0f : layout.toastClose.left - 8.0f;
+    painter_.Text(toastText_, painter_.Format(13.0f, DWRITE_FONT_WEIGHT_NORMAL),
+                  Rect(textLeft, toast.top, textRight, toast.bottom), theme_.text);
 
     if (toastUndoable_)
     {
-        painter_.Text(i18n::T(L"toast.undo"), painter_.Format(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD),
+        if (toastHot_ == 1) painter_.FillRound(layout.toastUndo, 4.0f, theme_.hover);
+        painter_.Text(i18n::T(L"toast.undo"), painter_.Format(13.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD),
                       layout.toastUndo, theme_.accent, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
+
+    // The InfoBar close button: a 32 DIP square with the standard hover fill.
+    if (toastHot_ == 2) painter_.FillRound(layout.toastClose, 4.0f, theme_.hover);
+    painter_.Text(kIconClear, painter_.IconFormat(10.0f), layout.toastClose, theme_.textDim,
+                  DWRITE_TEXT_ALIGNMENT_CENTER, false);
 }
 
 ID2D1Bitmap* MainWindow::IconFor(const std::wstring& path, int size)
@@ -1777,6 +1825,20 @@ void MainWindow::OnMouseMove(int x, int y)
         caret_ = CaretFromX(fx, layout);
         Invalidate();
         return;
+    }
+
+    // The toast is on top of the list: its Undo / close buttons have their own
+    // hover state (the row hover underneath keeps working as before).
+    if (toastVisible_)
+    {
+        int toastHot = 0;
+        if (toastUndoable_ && ContainsPoint(layout.toastUndo, fx, fy)) toastHot = 1;
+        else if (ContainsPoint(layout.toastClose, fx, fy)) toastHot = 2;
+        if (toastHot != toastHot_)
+        {
+            toastHot_ = toastHot;
+            Invalidate();
+        }
     }
 
     D2D1_RECT_F hoverBand{};
@@ -2167,7 +2229,17 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
     if (toastVisible_ && toastUndoable_ && ContainsPoint(layout.toastUndo, fx, fy))
     {
         toastVisible_ = false;
+        toastHot_ = 0;
         if (callbacks.undo) callbacks.undo();
+        Invalidate();
+        return;
+    }
+
+    if (toastVisible_ && ContainsPoint(layout.toastClose, fx, fy))
+    {
+        // The InfoBar's close button: dismiss without doing anything else.
+        toastVisible_ = false;
+        toastHot_ = 0;
         Invalidate();
         return;
     }
@@ -3159,11 +3231,13 @@ void MainWindow::ShowAutostartMenu()
     PostMessage(hwnd_, WM_NULL, 0, 0);
 }
 
-void MainWindow::ShowToast(const std::wstring& text, bool undoable)
+void MainWindow::ShowToast(const std::wstring& text, bool undoable, ToastSeverity severity)
 {
     toastText_ = text;
     toastUndoable_ = undoable;
+    toastSeverity_ = severity;
     toastVisible_ = true;
+    toastHot_ = 0;
     SetTimer(hwnd_, 2, 6000, nullptr);
     Invalidate();
 }

@@ -75,6 +75,18 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **The toast is a Fluent InfoBar-style card now.** It used to be an always-dark bar
+  (`#1F1F1F` light / `#2C2C2C` dark, white text) — the Material snackbar look. It is now
+  a theme-following neutral card (white in light, `dialogBg` in dark) with a 1 DIP
+  `dialogStroke` border and a soft shadow, 48 DIP tall. On the left a 20 DIP severity
+  disc with an inverse glyph — success: green + check, error: critical red + badge,
+  information: accent + i. Text is 13 DIP primary. Undo is a real button (accent text,
+  hover fill, width measured from `toast.undo` in `toastUndoWidth_`); a 32 DIP ✕ close
+  button sits at the right end. `ShowToast` gained a `ToastSeverity`
+  (`Success` / `Info` / `Error`): error toasts are red, hide / restore successes green.
+  The 6 s timer, Undo and click-blocking are unchanged (Undo's hit rect is a bit
+  larger). Theme colours `toastBg` / `toastText` are replaced by `success` / `critical`.
+
 - **The window's caption strip is gone; the system frame and its three buttons stay.**
   `WM_NCCALCSIZE` removes the caption strip and still leaves the invisible resize border
   out of the client on the left / right / bottom (`SM_CXSIZEFRAME + SM_CXPADDEDBORDER`),

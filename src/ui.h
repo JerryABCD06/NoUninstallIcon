@@ -40,6 +40,15 @@ enum class FocusTarget
     Filter,          // the funnel button (the flyout has its own focus scope)
 };
 
+// The tone of the toast. The WinUI InfoBar idea: a severity-coloured disc with an
+// inverse glyph on the left of a neutral card.
+enum class ToastSeverity
+{
+    Info,
+    Success,
+    Error,
+};
+
 class MainWindow
 {
 public:
@@ -56,7 +65,7 @@ public:
     // that could not be saved.
     void SetLanguageQuiet(const std::wstring& code);
     void SetLoading(bool loading);
-    void ShowToast(const std::wstring& text, bool undoable);
+    void ShowToast(const std::wstring& text, bool undoable, ToastSeverity severity = ToastSeverity::Info);
     void Invalidate() const;
     void FocusSearch();
     void RefreshText();
@@ -109,6 +118,7 @@ private:
         D2D1_RECT_F scrollbar{};
         D2D1_RECT_F toast{};
         D2D1_RECT_F toastUndo{};
+        D2D1_RECT_F toastClose{};  // the dismiss ✕ at the card's right end
         D2D1_RECT_F aboutButton{};
         D2D1_RECT_F dialogCard{};
         D2D1_RECT_F dialogOk{};
@@ -312,6 +322,8 @@ private:
 
     bool toastVisible_ = false;
     bool toastUndoable_ = false;
+    ToastSeverity toastSeverity_ = ToastSeverity::Info;
+    int toastHot_ = 0;  // 0 none, 1 the undo button, 2 the close button
     std::wstring toastText_;
     bool aboutOpen_ = false;
     bool aboutFocusLink_ = false;
@@ -350,6 +362,7 @@ private:
     float aboutButtonWidth_ = 72.0f;
     float rescanWidth_ = 96.0f;
     float restoreAllWidth_ = 140.0f;
+    float toastUndoWidth_ = 56.0f;  // measured from toast.undo in RefreshText
     float dialogWidth_ = 440.0f;
     float dialogOkWidth_ = 88.0f;
 

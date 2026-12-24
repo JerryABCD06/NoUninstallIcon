@@ -52,8 +52,8 @@ Theme MakeTheme(bool dark)
         theme.toggleOn = Rgb(0x005FB8);
         theme.toggleKnob = Rgb(0x000000, 0.45f);
         theme.badge = Rgb(0x000000, 0.06f);
-        theme.toastBg = Rgb(0x1F1F1F, 0.96f);
-        theme.toastText = Rgb(0xFFFFFF);
+        theme.success = Rgb(0x0F7B0F);
+        theme.critical = Rgb(0xC42B1C);
         theme.scrim = Rgb(0x000000, 0.30f);
         theme.dialogBg = Rgb(0xFFFFFF);
         theme.dialogStroke = Rgb(0x000000, 0.10f);
@@ -80,8 +80,8 @@ Theme MakeTheme(bool dark)
         theme.toggleOn = Rgb(0x60CDFF);
         theme.toggleKnob = Rgb(0xFFFFFF, 0.75f);
         theme.badge = Rgb(0xFFFFFF, 0.08f);
-        theme.toastBg = Rgb(0x2C2C2C, 0.97f);
-        theme.toastText = Rgb(0xFFFFFF);
+        theme.success = Rgb(0x6CCB5F);
+        theme.critical = Rgb(0xFF99A4);
         theme.scrim = Rgb(0x000000, 0.50f);
         theme.dialogBg = Rgb(0x2B2B2B);
         theme.dialogStroke = Rgb(0xFFFFFF, 0.10f);
