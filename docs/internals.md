@@ -77,10 +77,13 @@ the DWM buttons sit in its top-right, and `ComputeLayout` starts everything else
 button cluster comes from `DWMWA_CAPTION_BUTTON_BOUNDS` (thirds → `HTMINBUTTON`,
 `HTMAXBUTTON`, `HTCLOSE`), the rest of the band is `HTCAPTION` (drag, double-click,
 system menu), the outer edge (not while maximized) gives the resize codes, the rest
-falls through to `HTCLIENT`. In a maximized window the client is still the whole window
-rect, whose top overhangs the work area by the resize border: pulled in to the work area
-the client leaves a non-client strip along the top, and `DwmDefWindowProc` then declines
-the caption-button hit test — the buttons show their tooltip but no hover animation.
+falls through to `HTCLIENT`. The inset is the same when maximized: left / right /
+bottom lose the invisible resize border, while the client top stays at the window rect
+top — a maximized window rect overhangs the work area by that border there. Pulling the
+top in to the work area leaves a non-client strip along the top, and `DwmDefWindowProc`
+then declines the caption-button hit test — the buttons show their tooltip but no
+hover animation. Without the inset the maximized content ran right up against the
+screen edges (a 1938 px client instead of 1920 at 125%).
 
 `HandleMessage` calls `DwmDefWindowProc` first on every message. In the normal state it
 handles the caption-button hit test itself (returning the HT code), and that is what

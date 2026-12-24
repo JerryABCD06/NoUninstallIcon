@@ -352,21 +352,18 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
         if (wparam == TRUE)
         {
             auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
-            if (IsZoomed(hwnd_))
-            {
-                // Maximized: client = the whole window rect, even though the top
-                // overhangs the work area by the resize border. Leaving any
-                // non-client strip along the top makes DwmDefWindowProc decline
-                // the caption-button hit test there, and then the buttons get
-                // their tooltip but no hover animation.
-                return 0;
-            }
-            // Not maximized: the client is the window rect without the invisible
-            // resize border on the left / right / bottom — the visible frame a
-            // normal window shows. Without the inset our client was wider than
-            // the frame DWM lays the caption buttons out against, leaving a gap
-            // between the close button's hover fill and the window edge. The top
-            // stays at the window top: our own band replaces the caption.
+            // The client is the window rect without the invisible resize border on
+            // the left / right / bottom — the visible frame a window shows. (A
+            // client covering the whole window rect was wider than the frame DWM
+            // lays the caption buttons out against: a gap beside the close
+            // button's hover fill in the normal state, and content too close to
+            // the left / right / bottom screen edges when maximized.) The top
+            // stays at the window top: our own band replaces the caption. When
+            // maximized the window rect's top overhangs the work area by the
+            // resize border, and that overhang must stay in the client: leaving a
+            // non-client strip along the top makes DwmDefWindowProc decline the
+            // caption-button hit test there (the buttons then get a tooltip but
+            // no hover animation).
             //
             // WS_CAPTION is kept in the style throughout: that is what makes DWM
             // go on drawing the real minimize / maximize / close buttons over our

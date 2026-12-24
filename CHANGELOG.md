@@ -88,9 +88,11 @@ Notable changes, newest first. The format follows
   `HTMAXBUTTON` / `HTCLOSE`, the rest of the band is `HTCAPTION` (drag, double-click,
   system menu), the outer edge resizes. `DwmDefWindowProc` gets first claim on every
   message — that is what keeps the buttons' hover / press animation and the Snap
-  Layouts flyout working. When maximized the client is the whole window rect, 9 px
-  overhang included: pulled in to the work area, DWM stops hit-testing the buttons
-  there and they only show a tooltip.
+  Layouts flyout working. Maximized too the client gets the same invisible-border inset
+  on the left / right / bottom; only the top overhang (the window rect above the work
+  area) stays in the client — pulled in to the work area, DWM stops hit-testing the
+  buttons there and they only show a tooltip. Without the inset the maximized content
+  ran right up against the screen edges.
 
 - **Clicking a row selects it; it no longer toggles.** The checkbox is the toggle now
   (clicked directly; its hit area is grown 4 DIP on each side), and a double click on the
