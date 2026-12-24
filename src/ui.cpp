@@ -36,6 +36,7 @@ constexpr wchar_t kIconSearch[] = L"\uE721";
 constexpr wchar_t kIconClear[] = L"\uE711";
 constexpr wchar_t kIconRefresh[] = L"\uE72C";
 constexpr wchar_t kIconCheck[] = L"\uE73E";
+constexpr wchar_t kIconMinus[] = L"\uE738";  // WinUI's indeterminate CheckBox glyph
 constexpr wchar_t kIconGlobe[] = L"\uE774";
 constexpr wchar_t kIconInfo[] = L"\uE946";
 
@@ -234,6 +235,9 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
     case WM_APP_AUTOSTART_DONE:
         if (callbacks.autostartDone)
             callbacks.autostartDone(wparam != 0, static_cast<AutostartMode>(static_cast<int>(lparam)));
+        return 0;
+    case a11y::kMessageToggleSelection:
+        if (HasSelectionCheck()) ToggleSelectionCheck();  // UIA Toggle() on the footer checkbox
         return 0;
     case WM_IME_STARTCOMPOSITION:
         OnImeStartComposition();
@@ -991,7 +995,7 @@ void MainWindow::DrawFooter(const Layout& layout)
                                              std::to_wstring(model_->externalHiddenCount)});
     }
 
-    const bool multiSelect = selectedKeys_.size() > 1 && model_ && !model_->loading;
+    const bool multiSelect = HasSelectionCheck();
     D2D1_RECT_F statusRect = Rect(multiSelect ? kTextLeft : kPad, layout.footer.top,
                                   layout.autostartLabel.left - 24.0f, layout.footer.bottom);
     if (multiSelect)
@@ -1021,9 +1025,10 @@ void MainWindow::DrawFooter(const Layout& layout)
         else
         {
             painter_.FillRound(check, 4.0f, theme_.accent);
-            const float cy = (check.top + check.bottom) * 0.5f;
-            painter_.FillRound(Rect(check.left + 4.0f, cy - 1.5f, check.right - 4.0f, cy + 1.5f), 1.5f,
-                               theme_.onAccent);
+            // WinUI's indeterminate CheckBox: the same icon font and size as the
+            // check mark, the Remove glyph (a centred dash) instead of a check.
+            painter_.Text(kIconMinus, painter_.IconFormat(11.0f), check, theme_.onAccent,
+                          DWRITE_TEXT_ALIGNMENT_CENTER, false);
         }
     }
     painter_.Text(status, painter_.Format(11.5f, DWRITE_FONT_WEIGHT_NORMAL), statusRect, theme_.textDim);
@@ -1490,6 +1495,10 @@ void MainWindow::SyncSelection()
     for (auto it = selectedKeys_.begin(); it != selectedKeys_.end();)
         it = alive.count(*it) ? std::next(it) : selectedKeys_.erase(it);
     if (!anchorKey_.empty() && alive.count(anchorKey_) == 0) anchorKey_.clear();
+    // The footer checkbox is gone once fewer than two rows are selected; do not
+    // leave the keyboard focus on an element that is not on screen.
+    if (focus_ == FocusTarget::SelectionCheck && !HasSelectionCheck())
+        SetFocusTarget(FocusTarget::List);
 }
 
 std::vector<int> MainWindow::SelectedItemIndices(bool* allHidden) const
@@ -1604,10 +1613,12 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
     }
     SetFocusTarget(FocusTarget::List);
 
-    if (selectedKeys_.size() > 1 &&
+    if (HasSelectionCheck() &&
         ContainsPoint(Inset(layout.footerCheck, -kCheckHitPad, -kCheckHitPad), fx, fy))
     {
-        // The tri-state checkbox beside "N selected".
+        // The tri-state checkbox beside "N selected": it takes the focus too, so
+        // Tab continues from here after a click.
+        SetFocusTarget(FocusTarget::SelectionCheck);
         ToggleSelectionCheck();
         return;
     }
@@ -1837,6 +1848,12 @@ void MainWindow::OnKeyDown(WPARAM key)
         return;
     case FocusTarget::List:
         HandleListKey(key, shift, ctrl);
+        return;
+    case FocusTarget::SelectionCheck:
+        if (key == VK_RETURN || key == VK_SPACE)
+            ToggleSelectionCheck();
+        else if (key == VK_ESCAPE)
+            SetFocusTarget(FocusTarget::List);
         return;
     case FocusTarget::Rescan:
         if ((key == VK_RETURN || key == VK_SPACE) && callbacks.rescan) callbacks.rescan();
@@ -2148,9 +2165,10 @@ void MainWindow::SetFocusTarget(FocusTarget target, bool adoptFirstRow)
 
 void MainWindow::CycleFocus(bool backwards)
 {
-    static const FocusTarget order[] = {FocusTarget::Search,  FocusTarget::List,     FocusTarget::Rescan,
-                                        FocusTarget::RestoreAll, FocusTarget::HideUninstall,
-                                        FocusTarget::Autostart, FocusTarget::Language, FocusTarget::About};
+    static const FocusTarget order[] = {FocusTarget::Search,  FocusTarget::List,     FocusTarget::SelectionCheck,
+                                        FocusTarget::Rescan,  FocusTarget::RestoreAll, FocusTarget::HideUninstall,
+                                        FocusTarget::Autostart, FocusTarget::Language,
+                                        FocusTarget::About};
     const int count = static_cast<int>(sizeof(order) / sizeof(order[0]));
     int index = 0;
     for (int i = 0; i < count; ++i)
@@ -2256,6 +2274,7 @@ bool MainWindow::HideActionRect(D2D1_RECT_F& rect)
 
 bool MainWindow::IsFocusTargetAvailable(FocusTarget target)
 {
+    if (target == FocusTarget::SelectionCheck) return HasSelectionCheck();
     if (target != FocusTarget::HideUninstall) return true;
     D2D1_RECT_F rect{};
     return HideActionRect(rect);
@@ -2278,7 +2297,8 @@ void MainWindow::DrawFocusRing()
     // and is shown whether or not the focused row is selected, as it always was.
     const bool focusedInMultiSet = focus_ == FocusTarget::List && selectedKeys_.size() > 1 &&
                                    focusRow_ >= 0 && IsSelectedRow(focusRow_);
-    if (aboutOpen_ || (!focusRingVisible_ && !focusedInMultiSet)) return;
+    if (aboutOpen_ || (!focusRingVisible_ && !focusedInMultiSet && focus_ != FocusTarget::SelectionCheck))
+        return;
 
     Layout layout = ComputeLayout();
     D2D1_RECT_F rect{0.0f, 0.0f, 0.0f, 0.0f};
@@ -2305,6 +2325,10 @@ void MainWindow::DrawFocusRing()
         break;
     case FocusTarget::About:
         rect = layout.aboutButton;
+        break;
+    case FocusTarget::SelectionCheck:
+        rect = Inset(layout.footerCheck, -3.0f, -3.0f);
+        radius = 6.0f;
         break;
     case FocusTarget::HideUninstall:
         if (!HideActionRect(rect)) return;
@@ -3199,6 +3223,35 @@ void MainWindow::PublishAccessibility(const Layout& layout)
     add(a11y::Element::List, listName.c_str(), layout.list,
         listEmpty ? UIA_TextControlTypeId : UIA_ListControlTypeId, listEmpty && focus_ == FocusTarget::List);
 
+    if (HasSelectionCheck())
+    {
+        // The footer tri-state checkbox as a real checkbox element. Its TogglePattern
+        // state (exposed by the provider) lets a screen reader say checked /
+        // unchecked / mixed; the name is the "N selected" text.
+        int selectedCount = 0;
+        int hiddenCount = 0;
+        for (int row = 0; row < model_->RowCount(); ++row)
+        {
+            const ShortcutItem* item = model_->At(row);
+            if (!item || selectedKeys_.count(item->key) == 0) continue;
+            ++selectedCount;
+            if (item->managed && item->desiredHidden) ++hiddenCount;
+        }
+        const std::wstring countText = std::to_wstring(selectedCount);
+        a11y::SnapshotElement checkElement;
+        checkElement.id = a11y::Element::SelectionCheck;
+        checkElement.name = i18n::Tf(L"status.selected", {countText});
+        // What a click (or Toggle) will do: mixed goes to checked = hide all.
+        checkElement.help = i18n::Tf(hiddenCount == selectedCount ? L"menu.showSelected" : L"menu.hideSelected",
+                                     {countText});
+        checkElement.bounds = toScreen(layout.footerCheck);
+        checkElement.controlType = UIA_CheckBoxControlTypeId;
+        checkElement.focusable = true;
+        checkElement.focused = focus_ == FocusTarget::SelectionCheck;
+        checkElement.toggleState = hiddenCount == selectedCount ? 1 : (hiddenCount == 0 ? 0 : 2);
+        elements.push_back(std::move(checkElement));
+    }
+
     // The focused row is its own UIA element; materialising all 300+ rows would
     // make the tree far too heavy, so only the current one exists.
     const ShortcutItem* row = (model_ && focus_ == FocusTarget::List) ? model_->At(focusRow_) : nullptr;
@@ -3255,6 +3308,7 @@ void MainWindow::AnnounceFocus()
     case FocusTarget::Autostart: element = a11y::Element::Autostart; break;
     case FocusTarget::Language: element = a11y::Element::Language; break;
     case FocusTarget::About: element = a11y::Element::About; break;
+    case FocusTarget::SelectionCheck: element = a11y::Element::SelectionCheck; break;
     }
 
     // Refresh the snapshot first so the provider reports the new focused flag

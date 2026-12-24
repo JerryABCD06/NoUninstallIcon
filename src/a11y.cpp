@@ -27,7 +27,8 @@ bool Find(Element id, SnapshotElement& out)
 
 class Provider final : public IRawElementProviderSimple,
                        public IRawElementProviderFragment,
-                       public IRawElementProviderFragmentRoot
+                       public IRawElementProviderFragmentRoot,
+                       public IToggleProvider
 {
 public:
     explicit Provider(Element id) : id_(id) {}
@@ -47,6 +48,10 @@ public:
         {
             if (id_ != Element::Root) return E_NOINTERFACE;
             *object = static_cast<IRawElementProviderFragmentRoot*>(this);
+        }
+        else if (riid == __uuidof(IToggleProvider) && id_ == Element::SelectionCheck)
+        {
+            *object = static_cast<IToggleProvider*>(this);
         }
         else
             return E_NOINTERFACE;
@@ -72,9 +77,35 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID, IUnknown** retVal) override
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID patternId, IUnknown** retVal) override
     {
         if (retVal) *retVal = nullptr;
+        if (!retVal) return S_OK;
+        if (patternId == UIA_TogglePatternId && id_ == Element::SelectionCheck)
+        {
+            *retVal = static_cast<IToggleProvider*>(this);
+            AddRef();
+        }
+        return S_OK;
+    }
+
+    // IToggleProvider: the footer tri-state checkbox. Screen readers use it to
+    // say checked / unchecked / mixed and to offer the toggle action.
+    HRESULT STDMETHODCALLTYPE Toggle() override
+    {
+        if (id_ != Element::SelectionCheck || !gHwnd) return S_OK;
+        PostMessageW(gHwnd, kMessageToggleSelection, 0, 0);
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_ToggleState(ToggleState* retVal) override
+    {
+        if (!retVal) return E_INVALIDARG;
+        *retVal = ToggleState_Off;
+        SnapshotElement element;
+        if (!Find(id_, element)) return S_OK;
+        if (element.toggleState == 1) *retVal = ToggleState_On;
+        else if (element.toggleState == 2) *retVal = ToggleState_Indeterminate;
         return S_OK;
     }
 
@@ -266,19 +297,27 @@ public:
             break;
         case NavigateDirection_NextSibling:
             if (index >= firstDialogChild && index < lastDialogChild)
+            {
                 for (int i = index + 1; i <= lastDialogChild && target < 0; ++i)
                     if (exists(i)) target = i;
+            }
             else if (index > 0 && index < lastRootChild)
+            {
                 for (int sibling = index + 1; sibling <= lastRootChild && target < 0; ++sibling)
                     if (exists(sibling)) target = sibling;
+            }
             break;
         case NavigateDirection_PreviousSibling:
             if (index > firstDialogChild && index <= lastDialogChild)
+            {
                 for (int i = index - 1; i >= firstDialogChild && target < 0; --i)
                     if (exists(i)) target = i;
+            }
             else if (index > 1 && index <= lastRootChild)
+            {
                 for (int sibling = index - 1; sibling >= 1 && target < 0; --sibling)
                     if (exists(sibling)) target = sibling;
+            }
             break;
         default:
             break;

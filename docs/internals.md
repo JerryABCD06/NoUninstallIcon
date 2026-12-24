@@ -241,6 +241,19 @@ same rectangles that were just painted, so what a screen reader reports and what
 screen cannot disagree. The cost is that the tree is rebuilt per frame; for a list of a
 few dozen visible rows that is cheaper than keeping it in sync incrementally.
 
+While more than one row is selected the footer tri-state check box is published too
+(`Element::SelectionCheck`, `UIA_CheckBoxControlTypeId`). `SnapshotElement::toggleState`
+carries Off / On / Indeterminate; the provider answers `UIA_TogglePatternId` with an
+`IToggleProvider` whose `Toggle()` posts `a11y::kMessageToggleSelection` so the UI thread
+runs the same `ToggleSelectionCheck` as a click. Its name is the "N selected" text and
+its HelpText is the menu label of the action that activation will perform. Bulk toggles
+(`HandleToggleActions`) announce the same sentence as the toast — `HandleToggle` already
+did that for a single row.
+
+`Navigate`'s sibling loops carry explicit braces: without them the root-child `else if`
+bound to the inner `if (exists(i))` (dangling else) and a UIA client walking the tree
+stopped after the first child (Search).
+
 ## Off-screen rendering
 
 `RenderToPng` creates its own WIC bitmap render target at a fixed size and DPI and runs

@@ -32,7 +32,14 @@ Notable changes, newest first. The format follows
   selected the footer shows a tri-state checkbox in front of "N selected": checked when
   all selected rows are hidden, empty when none is, a dash when they differ. Clicking it
   hides all selected rows from the empty or dash state (indeterminate -> checked, the
-  Windows convention) and restores them all when checked.
+  Windows convention) and restores them all when checked. The mixed ("−") glyph is the
+  WinUI Remove glyph (E738) in the same icon font and size as the check mark. While the
+  box exists it is a keyboard stop right after the list: `Tab` from the list reaches it
+  (`Shift`+`Tab` from Rescan comes back), `Space` / `Enter` toggle it, `Esc` returns to
+  the list, and a click gives it the focus (the focus ring is drawn around it). It is
+  published to UI Automation as a check box with a TogglePattern (Off / On /
+  Indeterminate), named "N selected", with a HelpText saying what activating it will do.
+  Bulk hide / show / invert now also announce the toast sentence to a screen reader.
 
 ### Changed
 
@@ -44,6 +51,14 @@ Notable changes, newest first. The format follows
   selection gesture before it can carry a set of rows.
 
 ### Fixed
+
+- **UI Automation tree navigation only ever exposed the first control.** In `Navigate`
+  the `else if` after `for (...) if (exists(i)) target = i;` bound to the inner `if` (a
+  dangling `else`), so `NextSibling` / `PreviousSibling` never ran for root children:
+  walking the tree from a UIA client stopped at Search (1 of 9 children). Braces were
+  added; the tree now lists every control including the new footer check box. Found
+  while checking that the check box is reachable.
+
 
 - **The footer names the single selected row, not the focus.** After a `Ctrl`+click took a row out of the
   selection the footer showed that just-clicked (focused) row's path, although another row was

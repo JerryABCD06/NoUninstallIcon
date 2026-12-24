@@ -35,6 +35,7 @@ enum class FocusTarget
     Autostart,
     Language,
     About,
+    SelectionCheck,  // the footer tri-state checkbox (only while multi-selecting)
 };
 
 class MainWindow
@@ -230,6 +231,8 @@ private:
     // The tri-state checkbox in the footer while more than one row is selected:
     // checked (all hidden) -> show them all; unchecked or mixed -> hide them all.
     void ToggleSelectionCheck();
+    // The footer checkbox exists only while more than one row is selected.
+    bool HasSelectionCheck() const { return selectedKeys_.size() > 1 && model_ && !model_->loading; }
 
     void ShowLanguageMenu();
     void ShowAutostartMenu();

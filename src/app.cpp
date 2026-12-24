@@ -463,18 +463,23 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
         last_.valid = false;
     }
     window_.ModelChanged();
+    std::wstring toastText;
     if (changedHide > 0 && changedShow > 0)
-        ShowToast(i18n::Tf(L"toast.inverted", {std::to_wstring(changedHide), std::to_wstring(changedShow)}), true);
+        toastText = i18n::Tf(L"toast.inverted", {std::to_wstring(changedHide), std::to_wstring(changedShow)});
     else if (changedHide > 0)
-        ShowToast(i18n::Tf(L"toast.hidden", {std::to_wstring(changedHide)}), true);
+        toastText = i18n::Tf(L"toast.hidden", {std::to_wstring(changedHide)});
     else if (changedShow > 0)
-        ShowToast(i18n::Tf(L"toast.unhidden", {std::to_wstring(changedShow)}), true);
+        toastText = i18n::Tf(L"toast.unhidden", {std::to_wstring(changedShow)});
     else
     {
         bool anyHide = false;
         for (const auto& action : actions) anyHide = anyHide || action.second;
-        ShowToast(i18n::Tf(anyHide ? L"toast.hidden" : L"toast.unhidden", {std::wstring(L"0")}), false);
+        toastText = i18n::Tf(anyHide ? L"toast.hidden" : L"toast.unhidden", {std::wstring(L"0")});
     }
+    ShowToast(toastText, changed > 0);
+    // The same sentence the toast shows, spoken: a batch change otherwise has no
+    // voice (single-row toggles already announce through HandleToggle).
+    if (changed > 0 && window_.Handle()) window_.Announce(toastText);
 }
 
 void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)

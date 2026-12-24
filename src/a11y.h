@@ -7,6 +7,10 @@
 
 namespace a11y {
 
+// UIA Toggle() on the footer checkbox posts this to the window; the UI thread
+// then runs the same toggle a click would.
+constexpr UINT kMessageToggleSelection = WM_APP + 61;
+
 enum class Element
 {
     Root = 0,
@@ -19,6 +23,7 @@ enum class Element
     About,
     List,
     ListRow,
+    SelectionCheck,  // the footer tri-state checkbox (only while multi-selecting)
     Dialog,
     DialogText,
     DialogLink,
@@ -40,6 +45,9 @@ struct SnapshotElement
     long long identity = 0;  // non-zero makes the runtime id unique per row
     int positionInSet = 0;
     int sizeOfSet = 0;
+    // TogglePattern state for a checkbox element: -1 = the pattern is not offered,
+    // 0 = off, 1 = on, 2 = indeterminate (the same values as the UIA ToggleState).
+    int toggleState = -1;
 };
 
 void Install(HWND hwnd);
