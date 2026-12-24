@@ -94,11 +94,15 @@ Right-clicking the band: a real right-click arrives as `WM_NCRBUTTONUP` with
 `HTCAPTION` (the code our `WM_NCHITTEST` gives the band) — DefWindowProc's default
 showed nothing here. `HandleMessage` handles that message directly and calls
 `ShowSystemMenu` at the lparam point; `WM_CONTEXTMENU` with a point in the band (the
-synthesised path) takes the same branch. It copies the `GetSystemMenu` items —
-localized text and command ids — into a popup of its own and calls `TrackPopupMenu` on
-that; the raw system-menu handle fails with `ERROR_INVALID_MENU_HANDLE` (1401) while
-PowerToys' Always On Top is running. The chosen id is posted as `WM_SYSCOMMAND`, and
-the restore / move / size items are enabled from the current `IsZoomed` state.
+synthesised path) takes the same branch. `ShowSystemMenu` clones the `GetSystemMenu`
+items with `GetMenuItemInfoW` + `InsertMenuItemW`: localized text with its `&` mnemonic,
+`fType` / `fState`, command id and `hbmpItem` (the stock `HBMMENU_POPUP_*` icons for
+restore / minimize / maximize / close; `AppendMenuW` only carried the text). The clone
+is shown with `TrackPopupMenu`; the raw system-menu handle fails with
+`ERROR_INVALID_MENU_HANDLE` (1401) while PowerToys' Always On Top is running. The
+chosen id is posted as `WM_SYSCOMMAND`. Checked: the icons are drawn, 还原 is grayed
+when the window is not maximized (fState from the system item), and pressing the
+mnemonic `X` runs 最大化.
 
 ## The painter
 

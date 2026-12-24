@@ -144,10 +144,12 @@ Notable changes, newest first. The format follows
 - **Right-clicking the caption band opens the Windows window menu.** A real right-click
   on the band arrives as `WM_NCRBUTTONUP` with `HTCAPTION`; it fell through to
   DefWindowProc, which showed nothing (its popup fails while PowerToys' Always On Top
-  is running). That message now calls `ShowSystemMenu`: a popup built from the
-  `GetSystemMenu` items (same localized text and command ids, restore / move / size
-  enabled state mirrored), with the chosen id posted as `WM_SYSCOMMAND`. The items are
-  copied into our own popup because `TrackPopupMenu` on the system-menu handle itself
+  is running). That message now calls `ShowSystemMenu`: the `GetSystemMenu` items are
+  cloned with `GetMenuItemInfoW` + `InsertMenuItemW` — localized text with its `&`
+  mnemonics, `fType` / `fState` (restore / move / size follow the window state),
+  command id and `hbmpItem` (the stock `HBMMENU_POPUP_*` restore / minimize / maximize /
+  close icons) — and the chosen id is posted as `WM_SYSCOMMAND`. The items are copied
+  into our own popup because `TrackPopupMenu` on the system-menu handle itself
   fails with `ERROR_INVALID_MENU_HANDLE` (1401) in that state. `WM_CONTEXTMENU` with a
   point in the band (the synthesised path) goes the same way.
 

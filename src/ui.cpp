@@ -3492,32 +3492,45 @@ void MainWindow::ShowSystemMenu(const POINT& screenPoint)
     // Show a copy of the window's system menu. TrackPopupMenu on the
     // GetSystemMenu handle itself fails with ERROR_INVALID_MENU_HANDLE (1401)
     // while PowerToys' Always On Top is running (a known PowerToys bug), so
-    // clone the items — same text and command ids, both system-localised — into
-    // a popup of our own and show that. The chosen id still goes through
-    // WM_SYSCOMMAND, so Windows performs the command as usual.
+    // clone the items into a popup of our own and show that. GetMenuItemInfoW
+    // carries everything the menu shows: the text with its & mnemonic, fType /
+    // fState (so restore / move / size follow the window state), the command id
+    // and hbmpItem — the stock HBMMENU_POPUP_* icons for restore / minimize /
+    // maximize / close. InsertMenuItemW keeps them all; AppendMenuW dropped the
+    // icons. The chosen id still goes through WM_SYSCOMMAND, so Windows
+    // performs the command as usual.
     HMENU system = GetSystemMenu(hwnd_, FALSE);
     if (!system) return;
     HMENU popup = CreatePopupMenu();
     if (!popup) return;
 
-    const bool zoomed = IsZoomed(hwnd_) != FALSE;
     const int count = GetMenuItemCount(system);
     for (int i = 0; i < count; ++i)
     {
+        MENUITEMINFOW src{};
+        src.cbSize = sizeof(src);
+        src.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_BITMAP | MIIM_STRING | MIIM_CHECKMARKS;
         wchar_t text[256]{};
-        const UINT id = GetMenuItemID(system, i);
-        const int length = GetMenuStringW(system, i, text, 256, MF_BYPOSITION);
-        if (id == static_cast<UINT>(-1) || length <= 0)
+        src.dwTypeData = text;
+        src.cch = 255;
+        if (!GetMenuItemInfoW(system, static_cast<UINT>(i), TRUE, &src)) continue;
+
+        MENUITEMINFOW item{};
+        item.cbSize = sizeof(item);
+        item.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_BITMAP | MIIM_CHECKMARKS;
+        item.fType = src.fType;
+        item.fState = src.fState;
+        item.wID = src.wID;
+        item.hbmpItem = src.hbmpItem;
+        item.hbmpChecked = src.hbmpChecked;
+        item.hbmpUnchecked = src.hbmpUnchecked;
+        if ((src.fType & MFT_SEPARATOR) == 0)
         {
-            AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
-            continue;
+            item.fMask |= MIIM_STRING;
+            item.dwTypeData = text;
+            item.cch = static_cast<UINT>(wcslen(text));
         }
-        // TrackPopupMenu does not run the window-procedure pass that normally
-        // enables the items; mirror the window state here.
-        UINT flags = MF_STRING;
-        if (id == SC_RESTORE && !zoomed) flags |= MF_GRAYED;
-        if ((id == SC_MOVE || id == SC_SIZE || id == SC_MAXIMIZE) && zoomed) flags |= MF_GRAYED;
-        AppendMenuW(popup, flags, id, text);
+        InsertMenuItemW(popup, static_cast<UINT>(i), TRUE, &item);
     }
 
     const int command = TrackPopupMenu(popup, TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPoint.x, screenPoint.y, 0,
