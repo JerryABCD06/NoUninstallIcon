@@ -34,6 +34,7 @@ bool App::Initialize(HINSTANCE instance)
     store_.Load();
     i18n::Init(store_.Settings().language);
     LogLineF(L"Data directory: %s%s", GetDataDir().c_str(), IsPortableMode() ? L" (portable)" : L"");
+    model_.filter = store_.Settings().filter;  // the funnel menu choice survives a restart
     window_.SetModel(&model_);
     window_.SetAutostartMode(store_.Settings().autostart);
     return true;
@@ -506,11 +507,17 @@ void App::HandleInvertMany(const std::vector<int>& itemIndices)
 
 void App::HandleHideGroup(bool hide)
 {
-    // The group action is a bulk toggle over every uninstall row on screen; the
-    // multi-selection's Space/Enter batch goes through the same HandleToggleMany.
+    // The group action is a bulk toggle over the first group on screen: uninstall
+    // rows under 卸载类, the hidden ones under 已隐藏 (the two filters that have the
+    // button). The multi-selection's Space/Enter batch goes through the same
+    // HandleToggleMany.
     std::vector<int> indices;
+    const bool hiddenGroup = model_.filter == FilterMode::Hidden;
     for (int index : model_.rows)
-        if (model_.items[index].isUninstall) indices.push_back(index);
+    {
+        const ShortcutItem& item = model_.items[index];
+        if (hiddenGroup ? (item.managed && item.desiredHidden) : item.isUninstall) indices.push_back(index);
+    }
     HandleToggleMany(indices, hide);
 }
 
@@ -644,6 +651,26 @@ int App::RunGui(int showCommand)
         // say so and put the interface back to what the file actually says.
         LogLine(L"language: could not be saved, restoring the stored one");
         window_.SetLanguageQuiet(previous);
+        window_.ShowToast(i18n::T(L"error.store"), false);
+    };
+    window_.callbacks.filterChanged = [this](FilterMode mode) {
+        StateLock stateGuard;
+        if (!stateGuard.held())
+        {
+            store_.Load();  // only a read, for the rollback below
+            model_.filter = store_.Settings().filter;
+            window_.RebuildDisplay();
+            window_.ShowToast(i18n::T(L"error.store"), false);
+            return;
+        }
+        store_.Load();  // a concurrent save may have changed the file
+        const FilterMode previous = store_.Settings().filter;
+        store_.Settings().filter = mode;
+        if (store_.Save()) return;
+        // Applied for this session but not saved: say so and put the list back.
+        LogLine(L"filter: could not be saved, restoring the stored one");
+        model_.filter = previous;
+        window_.RebuildDisplay();
         window_.ShowToast(i18n::T(L"error.store"), false);
     };
     window_.callbacks.undo = [this]() { HandleUndo(); };

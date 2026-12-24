@@ -7,6 +7,9 @@
 
 #include <imm.h>
 #include <shellscalingapi.h>
+#define SECURITY_WIN32
+#include <sspi.h>
+#include <secext.h>  // GetUserNameExW(NameDisplay); SEC_ENTRY comes from sspi.h
 
 namespace {
 
@@ -39,6 +42,41 @@ constexpr wchar_t kIconCheck[] = L"\uE73E";
 constexpr wchar_t kIconMinus[] = L"\uE738";  // WinUI's indeterminate CheckBox glyph
 constexpr wchar_t kIconGlobe[] = L"\uE774";
 constexpr wchar_t kIconInfo[] = L"\uE946";
+constexpr wchar_t kIconFilter[] = L"\uE71C";  // Fluent Filter (the funnel)
+
+constexpr int kFilterOptionCount = 4;
+constexpr FilterMode kFilterModes[kFilterOptionCount] = {FilterMode::None, FilterMode::Hidden, FilterMode::Uninstall,
+                                                        FilterMode::UserScope};
+
+int FilterModeIndex(FilterMode mode)
+{
+    for (int i = 0; i < kFilterOptionCount; ++i)
+        if (kFilterModes[i] == mode) return i;
+    return 0;
+}
+
+const wchar_t* FilterLabelKey(FilterMode mode)
+{
+    switch (mode)
+    {
+    case FilterMode::Hidden: return L"filter.hidden";
+    case FilterMode::Uninstall: return L"filter.uninstall";
+    case FilterMode::UserScope: return L"filter.user";
+    case FilterMode::None:
+    default: return L"filter.none";
+    }
+}
+
+a11y::Element FilterRadioElement(int index)
+{
+    switch (index)
+    {
+    case 1: return a11y::Element::FilterHidden;
+    case 2: return a11y::Element::FilterUninstall;
+    case 3: return a11y::Element::FilterUser;
+    default: return a11y::Element::FilterNone;
+    }
+}
 
 constexpr size_t kMaxQueryLength = 200;
 constexpr size_t kMaxClipboardLength = 4096;
@@ -242,6 +280,11 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
     case a11y::kMessageSelectionAction:
         OnSelectionAction(static_cast<int>(wparam));  // UIA SelectionItemPattern action
         return 0;
+    case a11y::kMessageFilterSelect:
+        // UIA Select() on one of the filter radios.
+        if (filterMenuOpen_ && wparam >= 1 && wparam <= static_cast<WPARAM>(kFilterOptionCount))
+            ApplyFilter(kFilterModes[wparam - 1]);
+        return 0;
     case WM_IME_STARTCOMPOSITION:
         OnImeStartComposition();
         return 0;
@@ -378,13 +421,18 @@ void MainWindow::RebuildDisplay()
 {
     entries_.clear();
     if (!model_) return;
+    // A filter that changes the partition (已隐藏) reorders rows when an item is
+    // hidden or restored, so the row index does not name the same shortcut any
+    // more. Remember the key and find the same shortcut again after Recompute.
+    const std::wstring focusedKey = focusRow_ >= 0 ? RowKey(focusRow_) : std::wstring();
     model_->Recompute();
+    const int refound = focusedKey.empty() ? -1 : RowForKey(focusedKey);
 
     int lastGroup = -1;
     float y = 0.0f;
     for (int row = 0; row < model_->RowCount(); ++row)
     {
-        int group = model_->IsUninstallRow(row) ? 0 : 1;
+        int group = model_->GroupOfRow(row);
         if (group != lastGroup)
         {
             if (!entries_.empty()) y += 10.0f;
@@ -406,6 +454,7 @@ void MainWindow::RebuildDisplay()
         y += kRowHeight;
     }
     contentHeightCache_ = y;
+    if (refound >= 0) focusRow_ = refound;
     ClampScroll();
     if (focusRow_ >= model_->RowCount()) focusRow_ = model_->RowCount() - 1;
     // Rows appear after the scan; give the focused list something to point at.
@@ -534,6 +583,10 @@ MainWindow::Layout MainWindow::ComputeLayout() const
     layout.search = Rect(kPad, kToolbarTop, kPad + 380.0f, kToolbarTop + kToolbarHeight);
     layout.searchText = Rect(layout.search.left + 34.0f, layout.search.top, layout.search.right - 30.0f,
                              layout.search.bottom);
+    // The funnel button sits right after the search field (a 32 DIP square,
+    // vertically centred in the 36 DIP toolbar row).
+    layout.filterButton = Rect(layout.search.right + 8.0f, kToolbarTop + 2.0f, layout.search.right + 40.0f,
+                               kToolbarTop + kToolbarHeight - 2.0f);
 
     float rightEdge = width - kPad;
     layout.rescan = Rect(rightEdge - rescanWidth_, kToolbarTop, rightEdge, kToolbarTop + kToolbarHeight);
@@ -580,6 +633,7 @@ void MainWindow::Draw()
     Layout layout = ComputeLayout();
     DrawHeader(layout);
     DrawToolbar(layout);
+    DrawFilterButton(layout);
     DrawList(layout);
     DrawFooter(layout);
     DrawFocusRing();
@@ -587,6 +641,7 @@ void MainWindow::Draw()
     PublishAccessibility(layout);
     if (toastVisible_) DrawToast(layout);
     if (aboutOpen_) DrawAbout(layout);
+    if (filterMenuOpen_) DrawFilterMenu();
     PrioritizeVisibleIcons();
 }
 
@@ -697,6 +752,126 @@ void MainWindow::DrawToolbar(const Layout& layout)
                   theme_.stroke);
 }
 
+void MainWindow::DrawFilterButton(const Layout& layout)
+{
+    const D2D1_RECT_F& button = layout.filterButton;
+    if (hotControl_ == 9) painter_.FillRound(button, 4.0f, theme_.hover);
+    if (filterMenuOpen_) painter_.FillRound(button, 4.0f, theme_.pressed);
+    const bool active = model_ && model_->filter != FilterMode::None;
+    // A filter is in effect: the funnel goes accent coloured (the WinUI active state).
+    painter_.Text(kIconFilter, painter_.IconFormat(15.0f), button, active ? theme_.accent : theme_.textDim,
+                  DWRITE_TEXT_ALIGNMENT_CENTER, false);
+}
+
+MainWindow::FilterMenuGeometry MainWindow::ComputeFilterMenu() const
+{
+    FilterMenuGeometry menu;
+    const Layout layout = ComputeLayout();
+    const float width = 236.0f;
+    const float titleHeight = 34.0f;
+    const float itemHeight = 38.0f;
+    const float pad = 4.0f;
+    const float clientW = static_cast<float>(clientWidth_) / (scale_ > 0.0f ? scale_ : 1.0f);
+    float x = layout.filterButton.left;
+    if (x + width > clientW - 8.0f) x = clientW - 8.0f - width;
+    if (x < 8.0f) x = 8.0f;
+    const float y = layout.filterButton.bottom + 4.0f;
+    menu.card = Rect(x, y, x + width, y + titleHeight + itemHeight * kFilterOptionCount + pad);
+    menu.title = Rect(x + 14.0f, y, x + width - 14.0f, y + titleHeight);
+    for (int i = 0; i < kFilterOptionCount; ++i)
+    {
+        const float top = y + titleHeight + itemHeight * i;
+        menu.items[i] = Rect(x + pad, top, x + width - pad, top + itemHeight);
+    }
+    return menu;
+}
+
+void MainWindow::DrawFilterMenu()
+{
+    const FilterMenuGeometry menu = ComputeFilterMenu();
+    // Soft shadow under the card, then the Fluent flyout surface.
+    painter_.FillRound(Rect(menu.card.left + 2.0f, menu.card.top + 5.0f, menu.card.right - 2.0f,
+                            menu.card.bottom + 6.0f),
+                       10.0f, D2D1_COLOR_F{0.0f, 0.0f, 0.0f, 0.16f});
+    painter_.FillRound(menu.card, 8.0f, theme_.dialogBg);
+    painter_.StrokeRound(menu.card, 8.0f, theme_.dialogStroke, 1.0f);
+
+    painter_.Text(i18n::T(L"filter.title"), painter_.Format(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), menu.title,
+                  theme_.textDim);
+
+    for (int i = 0; i < kFilterOptionCount; ++i)
+    {
+        const bool checked = model_ && model_->filter == kFilterModes[i];
+        if (filterItemHot_ == i || filterMenuFocus_ == i)
+            painter_.FillRound(menu.items[i], 4.0f, theme_.hover);
+
+        const float cx = menu.items[i].left + 28.0f;
+        const float cy = (menu.items[i].top + menu.items[i].bottom) * 0.5f;
+        const D2D1_RECT_F ring = Rect(cx - 10.0f, cy - 10.0f, cx + 10.0f, cy + 10.0f);
+        if (checked)
+        {
+            painter_.StrokeRound(ring, 10.0f, theme_.accent, 2.0f);
+            painter_.Circle(D2D1::Point2F(cx, cy), 5.0f, theme_.accent);
+        }
+        else
+        {
+            painter_.StrokeRound(ring, 10.0f, theme_.checkBorder, 1.0f);
+        }
+
+        painter_.Text(i18n::T(FilterLabelKey(kFilterModes[i])), painter_.Format(14.0f, DWRITE_FONT_WEIGHT_NORMAL),
+                      Rect(menu.items[i].left + 48.0f, menu.items[i].top, menu.items[i].right - 8.0f,
+                           menu.items[i].bottom),
+                      theme_.text);
+
+        if (focusRingVisible_ && filterMenuFocus_ == i)
+            painter_.StrokeRound(Inset(menu.items[i], 2.0f, 2.0f), 4.0f, theme_.accent, 2.0f);
+    }
+}
+
+void MainWindow::OpenFilterMenu()
+{
+    if (!model_) return;
+    filterMenuOpen_ = true;
+    filterMenuFocus_ = FilterModeIndex(model_->filter);
+    filterItemHot_ = -1;
+    hotControl_ = 0;
+    hotRow_ = -1;
+    Invalidate();
+    PublishAccessibility(ComputeLayout());
+    a11y::NotifyFocus(FilterRadioElement(filterMenuFocus_));
+}
+
+void MainWindow::CloseFilterMenu()
+{
+    filterMenuOpen_ = false;
+    filterItemHot_ = -1;
+    Invalidate();
+    PublishAccessibility(ComputeLayout());
+    a11y::NotifyFocus(a11y::Element::FilterButton);
+}
+
+void MainWindow::ApplyFilter(FilterMode mode)
+{
+    filterMenuOpen_ = false;
+    filterItemHot_ = -1;
+    bool changed = false;
+    if (model_ && model_->filter != mode)
+    {
+        model_->filter = mode;
+        changed = true;
+        RebuildDisplay();  // Recompute under the new filter; re-finds the focus key
+        scroll_ = 0.0f;
+        ClampScroll();
+        DemoteHiddenFocus();
+    }
+    if (changed && callbacks.filterChanged) callbacks.filterChanged(mode);
+    Invalidate();
+    PublishAccessibility(ComputeLayout());
+    a11y::NotifyFocus(a11y::Element::FilterButton);
+    if (changed && focus_ == FocusTarget::Filter)
+        Announce(i18n::Tf(L"filter.announce", {i18n::T(FilterLabelKey(mode))}));
+}
+
 void MainWindow::DrawList(const Layout& layout)
 {
     painter_.PushClip(layout.list);
@@ -767,19 +942,18 @@ void MainWindow::DrawGroupHeader(const D2D1_RECT_F& rect, int group, bool sticky
                       D2D1::Point2F(rect.right, rect.bottom - 0.5f), theme_.stroke);
     }
 
-    const wchar_t* title = group == 0 ? i18n::T(L"group.uninstall") : i18n::T(L"group.other");
-    int count = group == 0 ? (model_ ? model_->uninstallTotal : 0) : (model_ ? model_->otherTotal : 0);
+    const std::wstring title = GroupLabel(group);
+    int count = (model_ && group >= 0 && group < static_cast<int>(model_->groupCounts.size()))
+                    ? model_->groupCounts[group] : 0;
 
     // Reserve exactly what the count and the action need, so a longer
     // translation cannot run into the group title.
     IDWriteTextFormat* countFormat = painter_.Format(11.5f, DWRITE_FONT_WEIGHT_NORMAL);
     float countWidth = painter_.TextWidth(i18n::Tf(L"group.items", {std::to_wstring(count)}), countFormat, 260.0f);
     float actionWidth = 0.0f;
-    if (group == 0)
+    if (GroupHasAction(group))
     {
-        const wchar_t* actionLabel = AllUninstallHidden() ? i18n::T(L"action.unhide_group")
-                                                          : i18n::T(L"action.hide_group");
-        actionWidth = painter_.TextWidth(actionLabel, painter_.Format(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), 260.0f) +
+        actionWidth = painter_.TextWidth(GroupActionLabel(), painter_.Format(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), 260.0f) +
                       24.0f;
     }
     float reserve = countWidth + actionWidth + 28.0f;
@@ -791,38 +965,92 @@ void MainWindow::DrawGroupHeader(const D2D1_RECT_F& rect, int group, bool sticky
     painter_.Text(i18n::Tf(L"group.items", {std::to_wstring(count)}), countFormat, countRect, theme_.textFaint,
                   DWRITE_TEXT_ALIGNMENT_TRAILING);
 
-    if (group == 0)
+    if (GroupHasAction(group))
     {
         D2D1_RECT_F action = GroupActionRect(rect, group);
-        const wchar_t* label = AllUninstallHidden() ? i18n::T(L"action.unhide_group")
-                                                    : i18n::T(L"action.hide_group");
-        painter_.Text(label, painter_.Format(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), action, theme_.accent,
-                      DWRITE_TEXT_ALIGNMENT_TRAILING);
+        painter_.Text(GroupActionLabel(), painter_.Format(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), action,
+                      theme_.accent, DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
 }
 
-bool MainWindow::AllUninstallHidden() const
+std::wstring MainWindow::GroupLabel(int group) const
+{
+    if (!model_) return {};
+    switch (model_->filter)
+    {
+    case FilterMode::Hidden:
+        if (group == 0) return i18n::T(L"group.hidden");
+        if (group == 1) return i18n::T(L"group.externalHidden");
+        return i18n::T(L"group.other");
+    case FilterMode::Uninstall:
+        return group == 0 ? i18n::T(L"group.uninstall") : i18n::T(L"group.other");
+    case FilterMode::UserScope:
+        if (group == 0) return i18n::Tf(L"group.currentUser", {CurrentUserDisplayName()});
+        if (group == 1) return i18n::T(L"group.allUsers");
+        return i18n::T(L"group.other");
+    case FilterMode::None:
+    default:
+        return i18n::T(L"group.shortcuts");
+    }
+}
+
+const std::wstring& MainWindow::CurrentUserDisplayName() const
+{
+    // 全名 (display name) of the signed-in account; the SAM name is the fallback.
+    static const std::wstring name = [] {
+        wchar_t buffer[256]{};
+        ULONG size = static_cast<ULONG>(std::size(buffer));
+        if (GetUserNameExW(NameDisplay, buffer, &size) && buffer[0] != L'\0') return std::wstring(buffer);
+        size = static_cast<ULONG>(std::size(buffer));
+        if (GetUserNameW(buffer, &size) && buffer[0] != L'\0') return std::wstring(buffer);
+        return std::wstring(L"?");
+    }();
+    return name;
+}
+
+bool MainWindow::GroupHasAction(int group) const
+{
+    if (!model_ || group != 0) return false;
+    // 卸载类 keeps its hide-all button and 已隐藏 gets one as well; 用户 and the
+    // single 快捷方式 group have none.
+    return model_->filter == FilterMode::Uninstall || model_->filter == FilterMode::Hidden;
+}
+
+bool MainWindow::GroupAllHidden(int group) const
 {
     if (!model_) return false;
     bool any = false;
-    for (int row : model_->rows)
+    for (int row = 0; row < model_->RowCount(); ++row)
     {
+        if (model_->GroupOfRow(row) != group) continue;
         const ShortcutItem* item = model_->At(row);
-        if (!item || !item->isUninstall) continue;
+        if (!item) continue;
         any = true;
         if (!(item->managed && item->desiredHidden)) return false;
     }
     return any;
 }
 
+const wchar_t* MainWindow::GroupActionLabel() const
+{
+    return GroupAllHidden(0) ? i18n::T(L"action.unhide_group") : i18n::T(L"action.hide_group");
+}
+
+std::wstring MainWindow::GroupActionAccessibleName() const
+{
+    const bool allHidden = GroupAllHidden(0);
+    if (model_ && model_->filter == FilterMode::Hidden)
+        return i18n::T(allHidden ? L"a11y.unhideHiddenGroup" : L"a11y.hideHiddenGroup");
+    return i18n::T(allHidden ? L"a11y.unhideUninstallGroup" : L"a11y.hideGroup");
+}
+
 D2D1_RECT_F MainWindow::GroupActionRect(const D2D1_RECT_F& header, int group)
 {
-    if (group != 0 || !model_) return Rect(0.0f, 0.0f, 0.0f, 0.0f);
-    int count = model_->uninstallTotal;
+    if (!model_ || !GroupHasAction(group)) return Rect(0.0f, 0.0f, 0.0f, 0.0f);
+    int count = group < static_cast<int>(model_->groupCounts.size()) ? model_->groupCounts[group] : 0;
     float countWidth = painter_.TextWidth(i18n::Tf(L"group.items", {std::to_wstring(count)}),
                                           painter_.Format(11.5f, DWRITE_FONT_WEIGHT_NORMAL), 240.0f);
-    const wchar_t* label = AllUninstallHidden() ? i18n::T(L"action.unhide_group")
-                                                : i18n::T(L"action.hide_group");
+    const wchar_t* label = GroupActionLabel();
     float labelWidth = painter_.TextWidth(label, painter_.Format(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), 240.0f);
     float right = header.right - kPad - countWidth - 18.0f;
     return Rect(right - labelWidth - 24.0f, header.top + 4.0f, right, header.bottom - 4.0f);
@@ -1332,6 +1560,22 @@ void MainWindow::OnMouseMove(int x, int y)
         return;
     }
 
+    if (filterMenuOpen_)
+    {
+        const FilterMenuGeometry menu = ComputeFilterMenu();
+        int item = -1;
+        for (int i = 0; i < kFilterOptionCount; ++i)
+            if (ContainsPoint(menu.items[i], fx, fy)) item = i;
+        if (item != filterItemHot_ || hotRow_ != -1 || hotControl_ != 0)
+        {
+            filterItemHot_ = item;
+            hotRow_ = -1;
+            hotControl_ = 0;
+            Invalidate();
+        }
+        return;
+    }
+
     if (selecting_)
     {
         caret_ = CaretFromX(fx, layout);
@@ -1351,6 +1595,7 @@ void MainWindow::OnMouseMove(int x, int y)
         else if (ContainsPoint(layout.autostartCombo, fx, fy) || ContainsPoint(layout.autostartLabel, fx, fy)) control = 4;
         else if (ContainsPoint(layout.search, fx, fy)) control = 5;
         else if (ContainsPoint(layout.aboutButton, fx, fy)) control = 6;
+        else if (ContainsPoint(layout.filterButton, fx, fy)) control = 9;
     }
     if (row != hotRow_ || control != hotControl_)
     {
@@ -1669,6 +1914,21 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
         return;
     }
 
+    if (filterMenuOpen_)
+    {
+        // The flyout is modal: a click either picks a radio or dismisses it.
+        const FilterMenuGeometry menu = ComputeFilterMenu();
+        for (int i = 0; i < kFilterOptionCount; ++i)
+        {
+            if (!ContainsPoint(menu.items[i], fx, fy)) continue;
+            filterMenuFocus_ = i;
+            ApplyFilter(kFilterModes[i]);
+            return;
+        }
+        CloseFilterMenu();
+        return;
+    }
+
     if (toastVisible_ && toastUndoable_ && ContainsPoint(layout.toastUndo, fx, fy))
     {
         toastVisible_ = false;
@@ -1698,6 +1958,12 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
         selecting_ = true;
         SetCapture(hwnd_);
         Invalidate();
+        return;
+    }
+    if (ContainsPoint(layout.filterButton, fx, fy))
+    {
+        SetFocusTarget(FocusTarget::Filter);
+        OpenFilterMenu();
         return;
     }
     SetFocusTarget(FocusTarget::List);
@@ -1748,13 +2014,13 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
 
     D2D1_RECT_F headerRect{};
     int headerGroup = HeaderGroupAtPoint(fy, &headerRect);
-    if (headerGroup == 0)
+    if (GroupHasAction(headerGroup))
     {
         D2D1_RECT_F action = GroupActionRect(headerRect, headerGroup);
         if (ContainsPoint(action, fx, fy))
         {
             SetFocusTarget(FocusTarget::HideUninstall);
-            if (callbacks.hideUninstallGroup) callbacks.hideUninstallGroup(!AllUninstallHidden());
+            if (callbacks.hideUninstallGroup) callbacks.hideUninstallGroup(!GroupAllHidden(headerGroup));
             return;
         }
     }
@@ -1881,6 +2147,23 @@ void MainWindow::OnKeyDown(WPARAM key)
     const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
     focusRingVisible_ = true;
 
+    if (filterMenuOpen_)
+    {
+        // Modal like the About card: every key stays inside the flyout.
+        auto moveFocus = [this](int delta) {
+            filterMenuFocus_ = (filterMenuFocus_ + delta + kFilterOptionCount) % kFilterOptionCount;
+            Invalidate();
+            PublishAccessibility(ComputeLayout());
+            a11y::NotifyFocus(FilterRadioElement(filterMenuFocus_));
+        };
+        if (key == VK_ESCAPE) CloseFilterMenu();
+        else if (key == VK_TAB) moveFocus(shift ? -1 : 1);
+        else if (key == VK_DOWN || key == VK_RIGHT) moveFocus(1);
+        else if (key == VK_UP || key == VK_LEFT) moveFocus(-1);
+        else if (key == VK_RETURN || key == VK_SPACE) ApplyFilter(kFilterModes[filterMenuFocus_]);
+        return;
+    }
+
     if (aboutOpen_)
     {
         if (key == VK_ESCAPE)
@@ -1935,6 +2218,9 @@ void MainWindow::OnKeyDown(WPARAM key)
     case FocusTarget::Search:
         HandleSearchKey(key, ctrl, shift);
         return;
+    case FocusTarget::Filter:
+        if (key == VK_RETURN || key == VK_SPACE || key == VK_DOWN) OpenFilterMenu();
+        return;
     case FocusTarget::List:
         HandleListKey(key, shift, ctrl);
         return;
@@ -1952,7 +2238,7 @@ void MainWindow::OnKeyDown(WPARAM key)
         return;
     case FocusTarget::HideUninstall:
         if ((key == VK_RETURN || key == VK_SPACE) && callbacks.hideUninstallGroup)
-            callbacks.hideUninstallGroup(!AllUninstallHidden());
+            callbacks.hideUninstallGroup(!GroupAllHidden(0));
         return;
     case FocusTarget::Autostart:
         if (key == VK_RETURN || key == VK_SPACE)
@@ -2254,8 +2540,9 @@ void MainWindow::SetFocusTarget(FocusTarget target, bool adoptFirstRow)
 
 void MainWindow::CycleFocus(bool backwards)
 {
-    static const FocusTarget order[] = {FocusTarget::Search,  FocusTarget::List,     FocusTarget::SelectionCheck,
-                                        FocusTarget::Rescan,  FocusTarget::RestoreAll, FocusTarget::HideUninstall,
+    static const FocusTarget order[] = {FocusTarget::Search,  FocusTarget::Filter, FocusTarget::List,
+                                        FocusTarget::SelectionCheck, FocusTarget::Rescan,
+                                        FocusTarget::RestoreAll, FocusTarget::HideUninstall,
                                         FocusTarget::Autostart, FocusTarget::Language,
                                         FocusTarget::About};
     const int count = static_cast<int>(sizeof(order) / sizeof(order[0]));
@@ -2329,6 +2616,7 @@ void MainWindow::ApplyLanguage(const std::wstring& code)
 bool MainWindow::HideActionRect(D2D1_RECT_F& rect)
 {
     if (!model_ || entries_.empty()) return false;
+    if (!GroupHasAction(0)) return false;
     if (!entries_[0].header || entries_[0].value != 0) return false;
 
     Layout layout = ComputeLayout();
@@ -2386,7 +2674,8 @@ void MainWindow::DrawFocusRing()
     // and is shown whether or not the focused row is selected, as it always was.
     const bool focusedInMultiSet = focus_ == FocusTarget::List && selectedKeys_.size() > 1 &&
                                    focusRow_ >= 0 && IsSelectedRow(focusRow_);
-    if (aboutOpen_ || (!focusRingVisible_ && !focusedInMultiSet && focus_ != FocusTarget::SelectionCheck))
+    if (aboutOpen_ || filterMenuOpen_ ||
+        (!focusRingVisible_ && !focusedInMultiSet && focus_ != FocusTarget::SelectionCheck))
         return;
 
     Layout layout = ComputeLayout();
@@ -2414,6 +2703,9 @@ void MainWindow::DrawFocusRing()
         break;
     case FocusTarget::About:
         rect = layout.aboutButton;
+        break;
+    case FocusTarget::Filter:
+        rect = layout.filterButton;
         break;
     case FocusTarget::SelectionCheck:
         rect = Inset(layout.footerCheck, -3.0f, -3.0f);
@@ -3227,6 +3519,17 @@ void MainWindow::PublishAccessibility(const Layout& layout)
 
     add(a11y::Element::Search, i18n::T(L"a11y.search"), layout.search, UIA_EditControlTypeId,
         focus_ == FocusTarget::Search);
+    {
+        // The funnel button. Its HelpText names the filter that is in effect.
+        a11y::SnapshotElement filterButton;
+        filterButton.id = a11y::Element::FilterButton;
+        filterButton.name = i18n::T(L"filter.title");
+        filterButton.help = i18n::T(FilterLabelKey(model_ ? model_->filter : FilterMode::None));
+        filterButton.bounds = toScreen(layout.filterButton);
+        filterButton.controlType = UIA_ButtonControlTypeId;
+        filterButton.focused = focus_ == FocusTarget::Filter;
+        elements.push_back(std::move(filterButton));
+    }
     add(a11y::Element::Rescan, i18n::T(L"a11y.rescan"), layout.rescan, UIA_ButtonControlTypeId,
         focus_ == FocusTarget::Rescan);
     add(a11y::Element::RestoreAll, i18n::T(L"a11y.restoreAll"), layout.restoreAll, UIA_ButtonControlTypeId,
@@ -3235,7 +3538,10 @@ void MainWindow::PublishAccessibility(const Layout& layout)
     D2D1_RECT_F groupAction{0.0f, 0.0f, 0.0f, 0.0f};
     if (HideActionRect(groupAction))
     {
-        add(a11y::Element::HideUninstall, i18n::T(L"a11y.hideGroup"), groupAction, UIA_ButtonControlTypeId,
+        // The action follows the filter: 卸载类's hide-all button or 已隐藏's
+        // restore button, with the name that goes with what it will do.
+        const std::wstring actionName = GroupActionAccessibleName();
+        add(a11y::Element::HideUninstall, actionName.c_str(), groupAction, UIA_ButtonControlTypeId,
             focus_ == FocusTarget::HideUninstall);
     }
 
@@ -3301,6 +3607,38 @@ void MainWindow::PublishAccessibility(const Layout& layout)
         return;
     }
 
+    if (filterMenuOpen_)
+    {
+        // Only the flyout is exposed while it is open: a modal focus scope like the
+        // About card. Element::Dialog doubles as the "筛选" pane here.
+        elements.clear();
+        elements.push_back(root);
+        const FilterMenuGeometry menu = ComputeFilterMenu();
+
+        a11y::SnapshotElement pane;
+        pane.id = a11y::Element::Dialog;
+        pane.name = i18n::T(L"filter.title");
+        pane.bounds = toScreen(menu.card);
+        pane.controlType = UIA_PaneControlTypeId;
+        pane.focused = false;
+        elements.push_back(pane);
+
+        for (int i = 0; i < kFilterOptionCount; ++i)
+        {
+            a11y::SnapshotElement radio;
+            radio.id = FilterRadioElement(i);
+            radio.name = i18n::T(FilterLabelKey(kFilterModes[i]));
+            radio.bounds = toScreen(menu.items[i]);
+            radio.controlType = UIA_RadioButtonControlTypeId;
+            radio.selected = model_ && model_->filter == kFilterModes[i];
+            radio.focused = filterMenuFocus_ == i;
+            elements.push_back(std::move(radio));
+        }
+
+        a11y::Publish(elements);
+        return;
+    }
+
     if (publishedAbout_)
     {
         publishedAbout_ = false;
@@ -3357,7 +3695,9 @@ void MainWindow::PublishAccessibility(const Layout& layout)
 
         // Always name the group: the snapshot is rebuilt on every repaint, so a
         // one-shot group prefix would be gone by the time a screen reader asks.
-        const wchar_t* group = row->isUninstall ? i18n::T(L"a11y.group.uninstall") : i18n::T(L"a11y.group.other");
+        // The prefix follows the filter (same GroupLabel the visible header uses),
+        // so a regrouping is spoken correctly the next time the row is read.
+        const std::wstring group = GroupLabel(model_->GroupOfRow(focusRow_));
         std::wstring rowName = i18n::Tf(L"a11y.rowGrouped", {group, row->displayName, state});
 
         D2D1_RECT_F rowRect = layout.list;
@@ -3403,6 +3743,7 @@ void MainWindow::AnnounceFocus()
     case FocusTarget::Language: element = a11y::Element::Language; break;
     case FocusTarget::About: element = a11y::Element::About; break;
     case FocusTarget::SelectionCheck: element = a11y::Element::SelectionCheck; break;
+    case FocusTarget::Filter: element = a11y::Element::FilterButton; break;
     }
 
     // Refresh the snapshot first so the provider reports the new focused flag

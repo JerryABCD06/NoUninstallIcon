@@ -127,6 +127,13 @@ bool ParseStateFile(const std::wstring& file, std::vector<StoredRecord>& records
     else if (fields[2] == L"silent") parsedSettings.autostart = AutostartMode::Silent;
                 else parsedSettings.autostart = AutostartMode::Off;
             }
+            else if (fields[1] == L"filter")
+            {
+                if (fields[2] == L"hidden") parsedSettings.filter = FilterMode::Hidden;
+                else if (fields[2] == L"uninstall") parsedSettings.filter = FilterMode::Uninstall;
+                else if (fields[2] == L"user") parsedSettings.filter = FilterMode::UserScope;
+                else parsedSettings.filter = FilterMode::None;
+            }
             continue;
         }
 
@@ -298,6 +305,12 @@ bool Store::Save()
     else if (settings_.autostart == AutostartMode::Watch) mode = L"watch";
     else if (settings_.autostart == AutostartMode::Silent) mode = L"silent";
     output += std::wstring(L"S\tautostart\t") + mode + L"\r\n";
+
+    const wchar_t* filterName = L"none";
+    if (settings_.filter == FilterMode::Hidden) filterName = L"hidden";
+    else if (settings_.filter == FilterMode::Uninstall) filterName = L"uninstall";
+    else if (settings_.filter == FilterMode::UserScope) filterName = L"user";
+    output += std::wstring(L"S\tfilter\t") + filterName + L"\r\n";
 
     for (const auto& record : records_)
     {

@@ -20,6 +20,7 @@ struct AppSettings
 {
     std::wstring language;  // empty means "follow the system UI language"
     AutostartMode autostart = AutostartMode::Off;
+    FilterMode filter = FilterMode::None;  // the funnel menu choice
 };
 
 // Held across a load-modify-save transaction so two processes cannot interleave:

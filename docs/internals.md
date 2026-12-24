@@ -238,6 +238,28 @@ key does not fabricate a hover. Hover is cleared on `WM_MOUSELEAVE`, and a click
 group header (or on empty space) clears the selection and the focus rather than leaving
 a row selected behind the header.
 
+## Filters and groups
+
+`FilterMode` (model.h) is the funnel menu choice: None (one group, 快捷方式), Hidden,
+Uninstall or UserScope. `FilterGroupOf(item, filter)` / `FilterGroupCount(filter)` are the
+one place that decides a group; `Model::Recompute` buckets the query-filtered items by
+that, sorts each bucket by name and fills `rows` + `groupCounts`. `RebuildDisplay` reads
+`Model::GroupOfRow(row)` for the header entries, `GroupLabel(group)` paints the header and
+is also the prefix of the row's a11y name, and `HideActionRect` / `GroupHasAction` look
+only at group 0 under the Uninstall and Hidden filters. `App::HandleHideGroup` takes the
+group-0 rows of the active filter. A filter change persists through
+`callbacks.filterChanged` into `AppSettings::filter` (`S filter ...` in state.dat).
+
+Because the 已隐藏 regroup happens as soon as a row is hidden or restored, `RebuildDisplay`
+remembers `RowKey(focusRow_)` before `Recompute` and puts `focusRow_` back on the same
+shortcut afterwards (the selection is key based already); `ApplyFilter` then resets the
+scroll to the top. UIA reads the same `GroupLabel` for the row name prefix and
+`GroupActionAccessibleName()` for the action button, so what is painted and what is
+spoken cannot drift. While the flyout is open the snapshot holds only a Pane "筛选" and
+its four RadioButtons (the same Dialog element the About card uses), with
+`filterMenuFocus_` as the focused flag and `selected` as IsSelected; `Select()` posts
+`kMessageFilterSelect` to apply the filter.
+
 ## Accessibility publishing
 
 `PublishAccessibility(layout)` is called from `Draw()`, after the list has been drawn and

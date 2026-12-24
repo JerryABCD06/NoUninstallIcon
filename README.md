@@ -38,12 +38,14 @@ This README is the overview. The details live in `docs/`; if you are reading the
 * Lists every `.lnk` and `.url` under the per-user and all-users Start menu trees
   (`FOLDERID_Programs` and `FOLDERID_CommonPrograms`, resolved through the known
   folder API so redirected profiles work).
-* Splits the list into two groups: entries whose name/target looks like an uninstall
-  entry, and everything else. Both groups are sorted with the user's collation
-  (`CompareStringEx` + `SORT_DIGITSASNUMBERS`), so Chinese names sort by pinyin,
-  Japanese by kana, and `App 2` sorts before `App 10`. A leading or trailing
-  uninstall word is stripped before sorting, so `卸载 Visual Studio Code` files under
-  *V*.
+* The funnel button next to the search box chooses how the list is grouped: *No
+  filter* (one "Shortcuts" group), *Hidden* (已隐藏 / hidden by another tool / other
+  shortcuts), *Uninstall entries* (name/target looks like an uninstaller) or *User*
+  (current user (full name) / all users / other shortcuts). The choice is saved in the
+  settings. Every group is sorted with the user's collation (`CompareStringEx` +
+  `SORT_DIGITSASNUMBERS`), so Chinese names sort by pinyin, Japanese by kana, and
+  `App 2` sorts before `App 10`. A leading or trailing uninstall word is stripped
+  before sorting, so `卸载 Visual Studio Code` files under *V*.
 * The checkbox means **"hide this shortcut"**. It reflects only what this tool
   manages, never the current attribute of the file.
 * Toggling applies immediately, with an undo toast.
@@ -67,11 +69,13 @@ was already hidden before this tool touched it stays hidden when it is released.
 
 ## Using the window
 
-The list holds everything under the two Start menu trees, in two groups: *Uninstall
-entries* and *Other shortcuts*. Each header shows its count; the uninstall group's header
-also carries **Hide all / Unhide all**. The toolbar has **Unhide everything** and
-**Rescan**; the search box filters on name and path as you type; the footer reports the
-totals (`335 shortcuts · 0 hidden by this tool · 11 hidden elsewhere`).
+The list holds everything under the two Start menu trees, grouped by the filter chosen
+from the funnel button: no filter (one "Shortcuts" group), hidden, uninstall entries or
+user. Each header shows its count; under the Hidden filter the hidden group and under the
+Uninstall filter the uninstall group also carry **Hide all / Unhide all**. The toolbar has
+**Unhide everything** and **Rescan**; the search box filters on name and path as you
+type; the footer reports the totals (`335 shortcuts · 0 hidden by this tool · 11 hidden
+elsewhere`).
 
 The mode dropdown is the "hide automatically" switch:
 

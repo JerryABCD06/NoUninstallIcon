@@ -51,6 +51,27 @@ Notable changes, newest first. The format follows
   selection was cleared. The hidden state word stays attached to every item in single
   selection too.
 
+- **The funnel button: four group-by views instead of a fixed split.** Next to the search
+  box there is now a funnel icon button that opens a self-drawn Fluent flyout (title
+  "筛选", four radio buttons): 不筛选 (one group, "快捷方式", every shortcut), 已隐藏
+  (已隐藏 / 被其他方式隐藏 / 其他快捷方式), 卸载类 (卸载类 / 其他快捷方式) and 用户
+  (当前用户（full name） / 所有用户 / 其他快捷方式). Empty groups are not drawn. The choice
+  is saved in state.dat (`S filter ...`) and applied at startup. The flyout is a modal
+  focus scope like the About card: Tab / arrows move among the four radios, Enter / Space
+  applies, Esc closes; clicks outside dismiss. UIA: the button is an element, the flyout
+  is a Pane "筛选" with four RadioButtons that carry SelectionItemPattern (IsSelected /
+  Select). The 已隐藏 filter's 已隐藏 group and the 卸载类 filter's 卸载类 group carry the
+  hide-all / restore action (the name says which); it applies to that group's currently
+  shown rows. Grouping is recomputed on every model change (so hiding a row under 已隐藏
+  moves it to the 已隐藏 group at once) and the focus follows the same shortcut key
+  across the reorder. Row names for UIA use the group label of the current filter as
+  their prefix (e.g. "已隐藏，卸载360极速浏览器X，已隐藏") and the group action button's
+  accessible name follows filter and state.
+- **UIA: the ListItem is no longer walked twice.** `Navigate`'s root-level child
+  enumeration also returned `ListRow`, which is a child of `List`; the new filter button
+  sits after it in the id order and was duplicated by the walk. Root loops skip
+  `ListRow` and its siblings are empty, so every element is now reachable exactly once.
+
 ### Changed
 
 - **Clicking a row selects it; it no longer toggles.** The checkbox is the toggle now

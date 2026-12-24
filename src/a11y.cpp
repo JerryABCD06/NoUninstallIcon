@@ -25,6 +25,18 @@ bool Find(Element id, SnapshotElement& out)
     return false;
 }
 
+// The filter flyout's four radio buttons (Element::FilterNone .. FilterUser).
+bool IsFilterRadio(Element id)
+{
+    const int value = static_cast<int>(id);
+    return value >= static_cast<int>(Element::FilterNone) && value <= static_cast<int>(Element::FilterUser);
+}
+
+int FilterRadioIndex(Element id)
+{
+    return static_cast<int>(id) - static_cast<int>(Element::FilterNone);  // 0 = 不筛选
+}
+
 class Provider final : public IRawElementProviderSimple,
                        public IRawElementProviderFragment,
                        public IRawElementProviderFragmentRoot,
@@ -54,7 +66,7 @@ public:
         {
             *object = static_cast<IToggleProvider*>(this);
         }
-        else if (riid == __uuidof(ISelectionItemProvider) && id_ == Element::ListRow)
+        else if (riid == __uuidof(ISelectionItemProvider) && (id_ == Element::ListRow || IsFilterRadio(id_)))
         {
             *object = static_cast<ISelectionItemProvider*>(this);
         }
@@ -91,7 +103,7 @@ public:
             *retVal = static_cast<IToggleProvider*>(this);
             AddRef();
         }
-        else if (patternId == UIA_SelectionItemPatternId && id_ == Element::ListRow)
+        else if (patternId == UIA_SelectionItemPatternId && (id_ == Element::ListRow || IsFilterRadio(id_)))
         {
             *retVal = static_cast<ISelectionItemProvider*>(this);
             AddRef();
@@ -113,16 +125,24 @@ public:
 
     HRESULT STDMETHODCALLTYPE Select() override
     {
+        if (IsFilterRadio(id_))
+        {
+            // A radio's action: the UI thread applies that filter (and closes the flyout).
+            if (gHwnd) PostMessageW(gHwnd, kMessageFilterSelect, static_cast<WPARAM>(FilterRadioIndex(id_) + 1), 0);
+            return S_OK;
+        }
         return RequestSelection(SelectionAction::Select);
     }
 
     HRESULT STDMETHODCALLTYPE AddToSelection() override
     {
+        if (IsFilterRadio(id_)) return S_OK;  // radios are single choice: Select is the action
         return RequestSelection(SelectionAction::Add);
     }
 
     HRESULT STDMETHODCALLTYPE RemoveFromSelection() override
     {
+        if (IsFilterRadio(id_)) return S_OK;
         return RequestSelection(SelectionAction::Remove);
     }
 
@@ -130,8 +150,8 @@ public:
     {
         if (!retVal) return E_INVALIDARG;
         *retVal = nullptr;
-        if (id_ != Element::ListRow) return S_OK;
-        Provider* container = new (std::nothrow) Provider(Element::List);
+        if (id_ != Element::ListRow && !IsFilterRadio(id_)) return S_OK;
+        Provider* container = new (std::nothrow) Provider(id_ == Element::ListRow ? Element::List : Element::Dialog);
         if (!container) return E_OUTOFMEMORY;
         *retVal = static_cast<IRawElementProviderSimple*>(container);
         return S_OK;
@@ -295,7 +315,7 @@ public:
         const int index = static_cast<int>(id_);
         const int lastRootChild = static_cast<int>(Element::Dialog);
         const int firstDialogChild = static_cast<int>(Element::DialogText);
-        const int lastDialogChild = static_cast<int>(Element::DialogOk);
+        const int lastDialogChild = static_cast<int>(Element::FilterUser);
         int target = -1;
 
         // Skip ids that are not in the published snapshot: an action button can
@@ -312,6 +332,11 @@ public:
         auto exists = [&present](int value) {
             return std::find(present.begin(), present.end(), value) != present.end();
         };
+        // ListRow is a child of List, never a root-level sibling. Root loops skip
+        // its id: otherwise the walker meets the row once as List's child and again
+        // as a root child (twice), and everything after its id in the enum (the
+        // filter button) gets duplicated the same way.
+        auto isRootChildId = [](int value) { return value != static_cast<int>(Element::ListRow); };
 
         switch (direction)
         {
@@ -329,7 +354,7 @@ public:
             if (index == 0)
             {
                 for (int i = 1; i <= lastRootChild && target < 0; ++i)
-                    if (exists(i)) target = i;
+                    if (exists(i) && isRootChildId(i)) target = i;
             }
             else if (index == static_cast<int>(Element::List) && exists(static_cast<int>(Element::ListRow)))
             {
@@ -345,7 +370,7 @@ public:
             if (index == 0)
             {
                 for (int i = lastRootChild; i >= 1 && target < 0; --i)
-                    if (exists(i)) target = i;
+                    if (exists(i) && isRootChildId(i)) target = i;
             }
             else if (index == static_cast<int>(Element::List) && exists(static_cast<int>(Element::ListRow)))
             {
@@ -363,10 +388,10 @@ public:
                 for (int i = index + 1; i <= lastDialogChild && target < 0; ++i)
                     if (exists(i)) target = i;
             }
-            else if (index > 0 && index < lastRootChild)
+            else if (index > 0 && index < lastRootChild && index != static_cast<int>(Element::ListRow))
             {
                 for (int sibling = index + 1; sibling <= lastRootChild && target < 0; ++sibling)
-                    if (exists(sibling)) target = sibling;
+                    if (exists(sibling) && isRootChildId(sibling)) target = sibling;
             }
             break;
         case NavigateDirection_PreviousSibling:
@@ -375,10 +400,10 @@ public:
                 for (int i = index - 1; i >= firstDialogChild && target < 0; --i)
                     if (exists(i)) target = i;
             }
-            else if (index > 1 && index <= lastRootChild)
+            else if (index > 1 && index <= lastRootChild && index != static_cast<int>(Element::ListRow))
             {
                 for (int sibling = index - 1; sibling >= 1 && target < 0; --sibling)
-                    if (exists(sibling)) target = sibling;
+                    if (exists(sibling) && isRootChildId(sibling)) target = sibling;
             }
             break;
         default:

@@ -14,6 +14,9 @@ constexpr UINT kMessageToggleSelection = WM_APP + 61;
 // focused row: wParam is a SelectionAction, handled on the UI thread.
 constexpr UINT kMessageSelectionAction = WM_APP + 62;
 enum class SelectionAction : WPARAM { Select = 1, Add = 2, Remove = 3 };
+// UIA SelectionItemPattern.Select() on a filter radio: wParam = radio index + 1
+// (0 不筛选, 1 已隐藏, 2 卸载类, 3 用户). The UI thread applies that filter.
+constexpr UINT kMessageFilterSelect = WM_APP + 63;
 
 enum class Element
 {
@@ -28,10 +31,17 @@ enum class Element
     List,
     ListRow,
     SelectionCheck,  // the footer tri-state checkbox (only while multi-selecting)
+    FilterButton,    // the funnel button in the toolbar
     Dialog,
     DialogText,
     DialogLink,
     DialogOk,
+    // The filter flyout (only published while it is open). These live in the
+    // dialog-children index range; Element::Dialog is reused as its pane.
+    FilterNone,
+    FilterHidden,
+    FilterUninstall,
+    FilterUser,
 };
 
 struct SnapshotElement

@@ -23,6 +23,16 @@ enum class AutostartMode
     Silent,  // watch without a tray icon
 };
 
+// The funnel menu: which partitioning the list uses. None is one flat group
+// ("快捷方式"); every other mode puts each item in exactly one group of its own.
+enum class FilterMode
+{
+    None,       // one group: every shortcut
+    Hidden,     // 已隐藏 / 被其他方式隐藏 / 其他快捷方式
+    Uninstall,  // 卸载类 / 其他快捷方式
+    UserScope,  // 当前用户（…） / 所有用户 / 其他快捷方式
+};
+
 struct ShortcutItem
 {
     std::wstring path;         // absolute path on disk
@@ -46,17 +56,23 @@ struct Model
     std::vector<int> rows;  // filtered + grouped + sorted item indices
     std::wstring query;
     std::wstring statusText;
+    FilterMode filter = FilterMode::None;
+    std::vector<int> groupCounts;  // rows per group under `filter` (after `query`)
     bool loading = true;
     bool scanFailed = false;
 
     int managedCount = 0;
     int externalHiddenCount = 0;
-    int uninstallTotal = 0;
-    int otherTotal = 0;
 
     void Recompute();
     int RowCount() const { return static_cast<int>(rows.size()); }
     const ShortcutItem* At(int row) const;
     bool IsUninstallRow(int row) const;
+    int GroupOfRow(int row) const;  // -1 when out of range
     bool IsGroupStart(int row) const;
 };
+
+// The group an item belongs to under a filter; group 0 is the first section.
+int FilterGroupOf(const ShortcutItem& item, FilterMode filter);
+// How many group kinds a filter has (the last one is always 其他快捷方式 except None).
+int FilterGroupCount(FilterMode filter);

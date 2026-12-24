@@ -17,6 +17,7 @@ struct UiCallbacks
     std::function<void()> rescan;
     std::function<void(AutostartMode)> autostartChanged;
     std::function<void(const std::wstring&)> languageChanged;
+    std::function<void(FilterMode)> filterChanged;
     std::function<void()> restoreAll;
     std::function<void(bool hide)> hideUninstallGroup;
     std::function<void()> undo;
@@ -36,6 +37,7 @@ enum class FocusTarget
     Language,
     About,
     SelectionCheck,  // the footer tri-state checkbox (only while multi-selecting)
+    Filter,          // the funnel button (the flyout has its own focus scope)
 };
 
 class MainWindow
@@ -95,6 +97,7 @@ private:
         D2D1_RECT_F subtitle{};
         D2D1_RECT_F search{};
         D2D1_RECT_F searchText{};
+        D2D1_RECT_F filterButton{};
         D2D1_RECT_F rescan{};
         D2D1_RECT_F restoreAll{};
         D2D1_RECT_F list{};
@@ -137,6 +140,7 @@ private:
     void Draw();
     void DrawHeader(const Layout& layout);
     void DrawToolbar(const Layout& layout);
+    void DrawFilterButton(const Layout& layout);
     void DrawList(const Layout& layout);
     void DrawGroupHeader(const D2D1_RECT_F& rect, int group, bool sticky);
     D2D1_RECT_F GroupActionRect(const D2D1_RECT_F& header, int group);
@@ -145,7 +149,28 @@ private:
     // How much of the list top is covered by the pinned header at that offset.
     static float PinnedHeaderHeightAt(const std::vector<Entry>& entries, float listTop, float scroll);
     int HeaderGroupAtPoint(float y, D2D1_RECT_F* headerRect) const;
-    bool AllUninstallHidden() const;
+    // The group label under the current filter (same string the header paints and
+    // the row's a11y name prefix uses).
+    std::wstring GroupLabel(int group) const;
+    const std::wstring& CurrentUserDisplayName() const;
+    // Only the first group of the 卸载类 and 已隐藏 filters has the hide-all / restore
+    // button. GroupAllHidden looks only at the rows of that group (after query).
+    bool GroupHasAction(int group) const;
+    bool GroupAllHidden(int group) const;
+    const wchar_t* GroupActionLabel() const;
+    std::wstring GroupActionAccessibleName() const;
+    // The funnel button's flyout.
+    struct FilterMenuGeometry
+    {
+        D2D1_RECT_F card{};
+        D2D1_RECT_F title{};
+        D2D1_RECT_F items[4]{};
+    };
+    FilterMenuGeometry ComputeFilterMenu() const;
+    void DrawFilterMenu();
+    void OpenFilterMenu();
+    void CloseFilterMenu();
+    void ApplyFilter(FilterMode mode);
     void DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowIndex, bool selected);
     void DrawFooter(const Layout& layout);
     void DrawToast(const Layout& layout);
@@ -285,6 +310,11 @@ private:
     bool aboutOpen_ = false;
     bool aboutFocusLink_ = false;
     bool aboutTabbed_ = false;
+    // The funnel flyout: its own modal focus scope (like the About card), so no
+    // keyboard input reaches the window behind it while it is open.
+    bool filterMenuOpen_ = false;
+    int filterMenuFocus_ = 0;  // the radio the focus scope is on (0..3)
+    int filterItemHot_ = -1;   // the mouse-hovered radio
     FocusTarget focus_ = FocusTarget::Search;
     int lastAnnouncedGroup_ = -1;
     bool publishedAbout_ = false;

@@ -36,6 +36,44 @@ void SortGroup(std::vector<int>& group, const std::vector<ShortcutItem>& items)
 
 }  // namespace
 
+int FilterGroupCount(FilterMode filter)
+{
+    switch (filter)
+    {
+    case FilterMode::Hidden:
+        return 3;  // 已隐藏 / 被其他方式隐藏 / 其他快捷方式
+    case FilterMode::Uninstall:
+        return 2;  // 卸载类 / 其他快捷方式
+    case FilterMode::UserScope:
+        return 3;  // 当前用户 / 所有用户 / 其他快捷方式
+    case FilterMode::None:
+    default:
+        return 1;  // 快捷方式
+    }
+}
+
+int FilterGroupOf(const ShortcutItem& item, FilterMode filter)
+{
+    switch (filter)
+    {
+    case FilterMode::Hidden:
+        // The same three states StateWord gives to a row: hidden by this tool,
+        // hidden by something else, visible.
+        if (item.managed && item.desiredHidden) return 0;
+        if (item.hiddenOnDisk) return 1;
+        return 2;
+    case FilterMode::Uninstall:
+        return item.isUninstall ? 0 : 1;
+    case FilterMode::UserScope:
+        if (item.scope == ShortcutScope::User) return 0;
+        if (item.scope == ShortcutScope::Machine) return 1;
+        return 2;
+    case FilterMode::None:
+    default:
+        return 0;
+    }
+}
+
 void Model::Recompute()
 {
     managedCount = 0;
@@ -48,11 +86,8 @@ void Model::Recompute()
             ++externalHiddenCount;
     }
 
-    std::vector<int> uninstall;
-    std::vector<int> other;
-    uninstall.reserve(items.size());
-    other.reserve(items.size());
-
+    const int groupCount = FilterGroupCount(filter);
+    std::vector<std::vector<int>> groups(groupCount);
     for (int i = 0; i < static_cast<int>(items.size()); ++i)
     {
         const auto& item = items[i];
@@ -62,17 +97,17 @@ void Model::Recompute()
                 !ContainsI(item.path, query))
                 continue;
         }
-        (item.isUninstall ? uninstall : other).push_back(i);
+        groups[FilterGroupOf(item, filter)].push_back(i);
     }
 
-    SortGroup(uninstall, items);
-    SortGroup(other, items);
-
-    uninstallTotal = static_cast<int>(uninstall.size());
-    otherTotal = static_cast<int>(other.size());
-
-    rows.assign(uninstall.begin(), uninstall.end());
-    rows.insert(rows.end(), other.begin(), other.end());
+    rows.clear();
+    groupCounts.assign(groupCount, 0);
+    for (int group = 0; group < groupCount; ++group)
+    {
+        SortGroup(groups[group], items);
+        groupCounts[group] = static_cast<int>(groups[group].size());
+        rows.insert(rows.end(), groups[group].begin(), groups[group].end());
+    }
 }
 
 const ShortcutItem* Model::At(int row) const
@@ -87,8 +122,14 @@ bool Model::IsUninstallRow(int row) const
     return item && item->isUninstall;
 }
 
+int Model::GroupOfRow(int row) const
+{
+    const ShortcutItem* item = At(row);
+    return item ? FilterGroupOf(*item, filter) : -1;
+}
+
 bool Model::IsGroupStart(int row) const
 {
     if (row <= 0) return true;
-    return IsUninstallRow(row) != IsUninstallRow(row - 1);
+    return GroupOfRow(row) != GroupOfRow(row - 1);
 }
