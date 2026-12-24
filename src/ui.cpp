@@ -1553,10 +1553,12 @@ void MainWindow::DrawToast(const Layout& layout)
     painter_.FillRound(toast, 8.0f, theme_.dialogBg);
     painter_.StrokeRound(toast, 8.0f, theme_.dialogStroke, 1.0f);
 
-    // Severity disc: a 20 DIP filled circle with an inverse glyph (WinUI InfoBar):
-    // success = green check, error = critical badge, information = accent "i".
+    // Severity disc: a 20 DIP filled circle with an inverse mark (WinUI InfoBar):
+    // success = green check, error = critical badge, information = accent. The info
+    // mark is a plain "i" from the UI font — the Info glyph (E946) draws its own
+    // ring, which would double the disc.
     D2D1_COLOR_F discColor = theme_.accent;
-    const wchar_t* glyph = kIconInfo;
+    const wchar_t* glyph = nullptr;  // null = the plain "i"
     if (toastSeverity_ == ToastSeverity::Success)
     {
         discColor = theme_.success;
@@ -1571,7 +1573,11 @@ void MainWindow::DrawToast(const Layout& layout)
     const float discLeft = toast.left + 16.0f;
     const D2D1_RECT_F disc = Rect(discLeft, centerY - 10.0f, discLeft + 20.0f, centerY + 10.0f);
     painter_.FillRound(disc, 10.0f, discColor);
-    painter_.Text(glyph, painter_.IconFormat(11.0f), disc, theme_.onAccent, DWRITE_TEXT_ALIGNMENT_CENTER, false);
+    if (glyph)
+        painter_.Text(glyph, painter_.IconFormat(11.0f), disc, theme_.onAccent, DWRITE_TEXT_ALIGNMENT_CENTER, false);
+    else
+        painter_.Text(L"i", painter_.Format(13.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), disc, theme_.onAccent,
+                      DWRITE_TEXT_ALIGNMENT_CENTER, false);
 
     const float textLeft = disc.right + 12.0f;
     const float textRight = toastUndoable_ ? layout.toastUndo.left - 8.0f : layout.toastClose.left - 8.0f;
