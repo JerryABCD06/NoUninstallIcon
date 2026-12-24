@@ -21,7 +21,10 @@ Notable changes, newest first. The format follows
   open-location items; right-clicking a row outside the selection selects only that row
   first. The selection is kept by shortcut key, so a rescan or a search reorder cannot
   point it at another row, and a filter drops what it no longer shows. The footer says
-  "N selected" while more than one row is selected.
+  "N selected" while more than one row is selected. While several rows are selected,
+  each selected row gets an outline: grey for the rows that do not hold the focus, and the
+  blue focus ring for the focused row (shown in a multi-selection even after a click, which
+  normally hides it).
 
 ### Changed
 

@@ -167,6 +167,8 @@ private:
     void CycleLanguage(int delta);
     void ApplyLanguage(const std::wstring& code);
     void DrawFocusRing();
+    // Multi-selection (size >= 2): the accent outline on every selected row.
+    void DrawSelectionMarks();
     void PublishAccessibility(const Layout& layout);
     void AnnounceFocus();
 public:

@@ -572,6 +572,7 @@ void MainWindow::Draw()
     DrawList(layout);
     DrawFooter(layout);
     DrawFocusRing();
+    DrawSelectionMarks();
     PublishAccessibility(layout);
     if (toastVisible_) DrawToast(layout);
     if (aboutOpen_) DrawAbout(layout);
@@ -2201,7 +2202,12 @@ void MainWindow::DemoteHiddenFocus()
 
 void MainWindow::DrawFocusRing()
 {
-    if (aboutOpen_ || !focusRingVisible_) return;
+    // The accent (blue) ring marks the focused row. In a multi-selection it is
+    // shown even after a mouse click set focusRingVisible_ to false, so the row
+    // that has the focus is always distinguishable from the rest of the set
+    // (those get a grey outline from DrawSelectionMarks).
+    const bool multiSelectionInList = focus_ == FocusTarget::List && selectedKeys_.size() > 1;
+    if (aboutOpen_ || (!focusRingVisible_ && !multiSelectionInList)) return;
 
     Layout layout = ComputeLayout();
     D2D1_RECT_F rect{0.0f, 0.0f, 0.0f, 0.0f};
@@ -2253,6 +2259,30 @@ void MainWindow::DrawFocusRing()
     }
 
     if (rect.right > rect.left) painter_.StrokeRound(rect, radius, theme_.accent, 2.0f);
+}
+
+void MainWindow::DrawSelectionMarks()
+{
+    // More than one row selected: the fill alone is easy to miss. Every selected
+    // row that is not the focused one gets a grey outline; the focused row keeps
+    // the accent (blue) ring that DrawFocusRing draws (it is shown in a
+    // multi-selection even after a mouse click hides the keyboard focus ring).
+    if (aboutOpen_ || !model_ || selectedKeys_.size() < 2) return;
+
+    const Layout layout = ComputeLayout();
+    const float covered = PinnedHeaderHeightAt(entries_, layout.list.top, scroll_);
+    painter_.PushClip(Rect(layout.list.left, layout.list.top + covered, layout.list.right, layout.list.bottom));
+    for (const Entry& entry : entries_)
+    {
+        if (entry.header || !IsSelectedRow(entry.value)) continue;
+        if (entry.value == focusRow_) continue;  // that one has the accent ring
+        const float top = layout.list.top + entry.top - scroll_;
+        if (top + entry.height < layout.list.top || top > layout.list.bottom) continue;
+        painter_.StrokeRound(Rect(layout.list.left + 8.0f, top + 2.0f, layout.list.right - 8.0f,
+                                  top + entry.height - 2.0f),
+                             4.0f, theme_.textDim, 2.0f);
+    }
+    painter_.PopClip();
 }
 void MainWindow::OnChar(wchar_t ch)
 {
