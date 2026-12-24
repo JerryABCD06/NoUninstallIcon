@@ -79,8 +79,9 @@ Notable changes, newest first. The format follows
   (`#1F1F1F` light / `#2C2C2C` dark, white text) — the Material snackbar look. It is now
   a theme-following neutral card (white in light, `dialogBg` in dark) with a 1 DIP
   `dialogStroke` border and a soft shadow, 48 DIP tall. On the left a 20 DIP severity
-  disc with an inverse glyph — success: green + check, error: critical red + badge,
-  information: accent + i. Text is 13 DIP primary. Undo is a real button (accent text,
+  disc with the glyph WinUI's InfoBar uses for it (Segoe Fluent Icons F13E / F13D /
+  F13F at 16 DIP) — success: green + check, error: critical red + ✕, information:
+  accent + plain i. Text is 13 DIP primary. Undo is a real button (accent text,
   hover fill, width measured from `toast.undo` in `toastUndoWidth_`); a 32 DIP ✕ close
   button sits at the right end. `ShowToast` gained a `ToastSeverity`
   (`Success` / `Info` / `Error`): error toasts are red, hide / restore successes green.

@@ -145,10 +145,11 @@ both always agree on where a control is.
 `ShowToast(text, undoable, severity)` shows the action feedback above the footer for six
 seconds. It is drawn the way a WinUI InfoBar would be: a neutral card (`dialogBg`) with
 a 1 DIP `dialogStroke` border, radius 8, the filter flyout's soft shadow, 48 DIP tall;
-a 20 DIP severity disc (`success` / `critical` / `accent`) with an inverse mark and
-13 DIP primary text: success draws the icon-font check, error the ErrorBadge glyph,
-and information a plain lowercase `i` from the UI font — the E946 Info glyph has its
-own ring and would double the disc. Undo is an accent link-like
+a 20 DIP severity disc (`success` / `critical` / `accent`) with the glyph WinUI's
+InfoBar uses for it, at its 16 DIP size: Segoe Fluent Icons F13E (check), F13D
+(error ✕) and F13F (plain i). The E946 Info and E783 ErrorBadge glyphs draw their own
+ring, which doubles the disc; the InfoBar glyphs are the ring-less ones meant for the
+filled disc. Text is 13 DIP primary. Undo is an accent link-like
 button whose width is measured from `toast.undo` in `RefreshText` (`toastUndoWidth_`)
 and gets a hover fill; a 32 DIP ✕ (`toastClose`) dismisses. `toastHot_` (0 none,
 1 undo, 2 close) is set from `OnMouseMove` and cleared on `WM_MOUSELEAVE`, on dismiss

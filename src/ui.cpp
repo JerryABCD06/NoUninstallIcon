@@ -49,6 +49,11 @@ constexpr wchar_t kIconGlobe[] = L"\uE774";
 constexpr wchar_t kIconInfo[] = L"\uE946";
 constexpr wchar_t kIconFilter[] = L"\uE71C";  // Fluent Filter (the funnel)
 constexpr wchar_t kIconError[] = L"\uE783";   // ErrorBadge (the toast error disc)
+// WinUI InfoBar's own glyphs (Segoe Fluent Icons): the ring-less i / check / error X
+// that are meant to sit on the filled severity disc.
+constexpr wchar_t kIconToastInfo[] = L"\uF13F";
+constexpr wchar_t kIconToastCheck[] = L"\uF13E";
+constexpr wchar_t kIconToastError[] = L"\uF13D";
 
 constexpr int kFilterOptionCount = 4;
 constexpr FilterMode kFilterModes[kFilterOptionCount] = {FilterMode::None, FilterMode::Hidden, FilterMode::Uninstall,
@@ -1553,31 +1558,29 @@ void MainWindow::DrawToast(const Layout& layout)
     painter_.FillRound(toast, 8.0f, theme_.dialogBg);
     painter_.StrokeRound(toast, 8.0f, theme_.dialogStroke, 1.0f);
 
-    // Severity disc: a 20 DIP filled circle with an inverse mark (WinUI InfoBar):
-    // success = green check, error = critical badge, information = accent. The info
-    // mark is a plain "i" from the UI font — the Info glyph (E946) draws its own
-    // ring, which would double the disc.
+    // Severity disc: a 20 DIP filled circle with the glyph WinUI's InfoBar uses for
+    // it — Segoe Fluent Icons F13F / F13E / F13D: ring-less i, check and error X.
+    // (The E946 Info and E783 ErrorBadge glyphs draw their own ring, which doubled
+    // the disc.)
     D2D1_COLOR_F discColor = theme_.accent;
-    const wchar_t* glyph = nullptr;  // null = the plain "i"
+    const wchar_t* glyph = kIconToastInfo;
     if (toastSeverity_ == ToastSeverity::Success)
     {
         discColor = theme_.success;
-        glyph = kIconCheck;
+        glyph = kIconToastCheck;
     }
     else if (toastSeverity_ == ToastSeverity::Error)
     {
         discColor = theme_.critical;
-        glyph = kIconError;
+        glyph = kIconToastError;
     }
     const float centerY = (toast.top + toast.bottom) * 0.5f;
     const float discLeft = toast.left + 16.0f;
     const D2D1_RECT_F disc = Rect(discLeft, centerY - 10.0f, discLeft + 20.0f, centerY + 10.0f);
     painter_.FillRound(disc, 10.0f, discColor);
-    if (glyph)
-        painter_.Text(glyph, painter_.IconFormat(11.0f), disc, theme_.onAccent, DWRITE_TEXT_ALIGNMENT_CENTER, false);
-    else
-        painter_.Text(L"i", painter_.Format(13.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), disc, theme_.onAccent,
-                      DWRITE_TEXT_ALIGNMENT_CENTER, false);
+    // The InfoBar glyphs are drawn at 16 DIP (InfoBarIconFontSize); at 11 they came out
+    // far too small and thin.
+    painter_.Text(glyph, painter_.IconFormat(16.0f), disc, theme_.onAccent, DWRITE_TEXT_ALIGNMENT_CENTER, false);
 
     const float textLeft = disc.right + 12.0f;
     const float textRight = toastUndoable_ ? layout.toastUndo.left - 8.0f : layout.toastClose.left - 8.0f;
