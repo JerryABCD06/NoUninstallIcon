@@ -149,7 +149,7 @@ a 20 DIP severity disc (`success` / `critical` / `accent`) with the glyph WinUI'
 InfoBar uses for it: Segoe Fluent Icons F13E (check), F13D (error ✕) and F13F
 (plain i), at 22 DIP — the InfoBar glyphs are small for their em box (16 DIP gave a
 ~7x5 px ink in the 20 DIP disc). Their ink sits 1 DIP left of the em-box centre, so the
-text rect is nudged 1 DIP right to centre it, then 0.5 DIP left and 1 DIP up:
+text rect is nudged 1 DIP right to centre it, then 0.5 DIP left and 0.75 DIP up:
 geometrically centred, the ink still read slightly low-right. The E946 Info and E783 ErrorBadge glyphs draw their own
 ring, which doubles the disc; the InfoBar glyphs are the ring-less ones meant for the
 filled disc. Text is 13 DIP primary. Undo is an accent link-like
