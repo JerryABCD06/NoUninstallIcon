@@ -37,7 +37,7 @@ The version lives in four places and they must agree:
 | `installer/setup.iss` | `#define AppVersion`, which also names the setup file |
 | `tools/package.ps1` | the artefact names it expects to produce and verify |
 
-Current version: **0.1.1**.
+Current version: **0.2.0**.
 
 ## The display name
 
@@ -81,8 +81,8 @@ Output:
 
 | Artefact | Content |
 |---|---|
-| `dist\NoUninstallIcon-Setup-0.1.1.exe` | installer, including the `--cleanup` hook |
-| `dist\NoUninstallIcon-portable-0.1.1.zip` | `NoUninstallIcon.exe`, `Reset.cmd`, `README.md`, `docs\`, `LICENSE`, `portable` |
+| `dist\NoUninstallIcon-Setup-0.2.0.exe` | installer, including the `--cleanup` hook |
+| `dist\NoUninstallIcon-portable-0.2.0.zip` | `NoUninstallIcon.exe`, `Reset.cmd`, `README.md`, `docs\`, `LICENSE`, `portable` |
 
 ## The installer
 

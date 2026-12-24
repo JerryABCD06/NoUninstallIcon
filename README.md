@@ -194,8 +194,8 @@ The uninstall order and the cleanup hook are described in [docs/build.md](docs/b
 powershell -File tools\package.ps1        :: installer and portable zip, unsigned
 ```
 
-Output: `dist\NoUninstallIcon-Setup-0.1.1.exe` and
-`dist\NoUninstallIcon-portable-0.1.1.zip`. The installer follows the system dark/light
+Output: `dist\NoUninstallIcon-Setup-0.2.0.exe` and
+`dist\NoUninstallIcon-portable-0.2.0.zip`. The installer follows the system dark/light
 theme, offers all eleven languages the program has, and shows the product name in the
 language chosen for the install. It adds no "uninstall" shortcut to the Start menu:
 that menu is what this program cleans up. Use *Settings → Apps* to remove the product.

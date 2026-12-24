@@ -145,8 +145,8 @@ build.bat sign       :: 顺便用 .signing\NoUninstallIcon.pfx 签名
 powershell -File tools\package.ps1        :: 安装包与便携压缩包，未签名
 ```
 
-产物：`dist\NoUninstallIcon-Setup-0.1.1.exe` 和
-`dist\NoUninstallIcon-portable-0.1.1.zip`。安装程序跟随系统深浅色，提供程序支持的全部十一种语言，并按所选语言显示产品名。它**不会**往开始菜单里放"卸载"快捷方式：那个菜单正是本程序要清理的地方。要移除本产品，请用 *设置 → 应用*。卸载程序会先运行 `NoUninstallIcon.exe --cleanup`，删除登录任务并让每个受管理的快捷方式恢复原始属性。
+产物：`dist\NoUninstallIcon-Setup-0.2.0.exe` 和
+`dist\NoUninstallIcon-portable-0.2.0.zip`。安装程序跟随系统深浅色，提供程序支持的全部十一种语言，并按所选语言显示产品名。它**不会**往开始菜单里放"卸载"快捷方式：那个菜单正是本程序要清理的地方。要移除本产品，请用 *设置 → 应用*。卸载程序会先运行 `NoUninstallIcon.exe --cleanup`，删除登录任务并让每个受管理的快捷方式恢复原始属性。
 
 ## 命令行
 

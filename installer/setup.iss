@@ -11,7 +11,7 @@
 ; the same place, and AppId is a fixed GUID so the installer is recognized as the
 ; same product whatever language was chosen last time.
 
-#define AppVersion "0.1.1"
+#define AppVersion "0.2.0"
 #define AppExeName "NoUninstallIcon.exe"
 #define AppId "{{8E4B7C2A-3F1D-4A6B-9C5E-2D7F1A8B4C60}"
 
