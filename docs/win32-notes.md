@@ -90,6 +90,12 @@ a fixed position. That painted band is not where the header's content position s
 is, so the hit test has to compute the same band, and `EnsureVisible` has to leave the
 same band clear or the focused row ends up half behind it.
 
+The band has no fill: it lets the window's Mica backdrop show through. To keep a row from
+showing under it, `DrawList` pushes a clip at the band's bottom (`rowsTop`) around the
+row loop before drawing the pinned header. This relies on the window's swap chain being
+transparent and `DWMSBT_MAINWINDOW` (Mica); offscreen screenshots still look the same
+because `RenderToPng` fills its bitmap with `theme.windowBg`.
+
 ## The tray icon
 
 The single most error-prone part of the program. What matters:

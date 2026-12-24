@@ -60,6 +60,17 @@ Notable changes, newest first. The format follows
   the location. This is the groundwork for multi-selection: a plain click has to be a
   selection gesture before it can carry a set of rows.
 
+- **The footer text beside the tri-state box starts at the icon column** (`kIconLeft`, 64)
+  instead of the text column (96): the 16 DIP after the box's right edge is the same gap a
+  list row leaves between its checkbox and its next column.
+- **The autostart combo's corner radius matches the language picker** (`kRadius`, 6; it
+  was hard-coded to 4).
+- **The sticky group header shows the window's Mica backdrop instead of an opaque fill.**
+  The band is no longer filled with `theme.windowBg`; the rows are clipped below
+  `pin.top + kHeaderHeight` in `DrawList`, so nothing scrolls visibly underneath it.
+  Offscreen renders look the same because `RenderToPng` fills its bitmap with
+  `theme.windowBg`.
+
 ### Fixed
 
 - **UI Automation tree navigation only ever exposed the first control.** In `Navigate`

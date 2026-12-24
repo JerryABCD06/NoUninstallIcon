@@ -35,8 +35,11 @@ grid of grey child windows, and it is also why all the hit testing is explicit.
 
 `GfxBegin` clears to **transparent**, not to a background colour: what shows through is
 whatever DWM put behind the window — the Mica backdrop when the system supports it, and
-the desktop otherwise. Where a region must be opaque (a sticky group header, the About
-card, the toast) the drawing code fills it with an opaque colour.
+the desktop otherwise. Where a region must be opaque (the About card, the toast) the
+drawing code fills it with an opaque colour. The sticky group header has no fill: the
+band shows the same backdrop as the rest of the window, and `DrawList` clips the rows
+below the band (they used to be painted under an opaque fill). Offscreen renders still
+look the same because `RenderToPng` clears the bitmap with `theme.windowBg`.
 
 `GfxResize` releases the D2D target bitmap, calls `ResizeBuffers`, and creates a new
 target from the new back buffer. Forgetting to release the old target before resizing is
@@ -129,7 +132,9 @@ the price of not maintaining an index from scroll offset to first visible entry.
 
 Everything else in the list is derived from the same offsets: `RowAtPoint` (which does
 not care about x), `EnsureVisible`, the page keys, and the sticky header, which is drawn
-after the rows and paints an opaque band over the row that has scrolled under it.
+after the rows. It has no fill: the rows are clipped below its band (`rowsTop` in
+`DrawList`) so the band shows the window's Mica backdrop, not a row that scrolled under
+it.
 
 The sticky band has one computation, `PinnedHeaderAt(entries, listTop, scroll)`: the header
 whose entry has scrolled past the top, its index, and the top of the band — including the

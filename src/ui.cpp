@@ -716,10 +716,18 @@ void MainWindow::DrawList(const Layout& layout)
     }
     else
     {
+        // Sticky group header, drawn at the band PinnedHeaderAt describes. It has
+        // no fill of its own: the band is where the window's backdrop (the system
+        // Mica) shows through, the same glass as the rest of the window, so the
+        // rows are clipped to below it instead of being painted over.
+        const PinnedHeader pin = PinnedHeaderAt(entries_, layout.list.top, scroll_);
+        const float rowsTop = pin.index >= 0 ? pin.top + kHeaderHeight : layout.list.top;
+        painter_.PushClip(Rect(layout.list.left, rowsTop, layout.list.right, layout.list.bottom));
+
         for (const Entry& entry : entries_)
         {
             float top = layout.list.top + entry.top - scroll_;
-            if (top + entry.height < layout.list.top) continue;
+            if (top + entry.height < rowsTop) continue;
             if (top > layout.list.bottom) break;
 
             if (entry.header)
@@ -734,8 +742,8 @@ void MainWindow::DrawList(const Layout& layout)
             }
         }
 
-        // Sticky group header, drawn at the band PinnedHeaderAt describes.
-        const PinnedHeader pin = PinnedHeaderAt(entries_, layout.list.top, scroll_);
+        painter_.PopClip();
+
         if (pin.index >= 0)
         {
             DrawGroupHeader(Rect(layout.list.left, pin.top, layout.list.right, pin.top + kHeaderHeight),
@@ -751,10 +759,10 @@ void MainWindow::DrawGroupHeader(const D2D1_RECT_F& rect, int group, bool sticky
 {
     if (sticky)
     {
-        // Opaque: a translucent fill lets the row underneath show through.
-        D2D1_COLOR_F background = theme_.windowBg;
-        background.a = 1.0f;
-        painter_.FillRect(rect, background);
+        // No fill on purpose: the band lets the window's backdrop (the system
+        // Mica, DWMSBT_MAINWINDOW) show through, exactly like the rest of the
+        // window. DrawList clips the rows below the pinned header so nothing can
+        // slip out underneath it.
         painter_.Line(D2D1::Point2F(rect.left, rect.bottom - 0.5f),
                       D2D1::Point2F(rect.right, rect.bottom - 0.5f), theme_.stroke);
     }
@@ -999,7 +1007,10 @@ void MainWindow::DrawFooter(const Layout& layout)
     }
 
     const bool multiSelect = HasSelectionCheck();
-    D2D1_RECT_F statusRect = Rect(multiSelect ? kTextLeft : kPad, layout.footer.top,
+    // With the checkbox there, the text starts at the icon column (kIconLeft) —
+    // the same 16 DIP after the box's right edge as on a list row (box 28..48,
+    // next column at 64). Without the box the status keeps kPad.
+    D2D1_RECT_F statusRect = Rect(multiSelect ? kIconLeft : kPad, layout.footer.top,
                                   layout.autostartLabel.left - 24.0f, layout.footer.bottom);
     if (multiSelect)
     {
@@ -1066,8 +1077,8 @@ void MainWindow::DrawFooter(const Layout& layout)
                   layout.autostartLabel, theme_.textDim, DWRITE_TEXT_ALIGNMENT_TRAILING);
 
     const D2D1_RECT_F& combo = layout.autostartCombo;
-    painter_.FillRound(combo, 4.0f, hotControl_ == 4 ? theme_.hover : theme_.controlFill);
-    painter_.StrokeRound(combo, 4.0f, theme_.controlBorder, 0.0f);
+    painter_.FillRound(combo, kRadius, hotControl_ == 4 ? theme_.hover : theme_.controlFill);
+    painter_.StrokeRound(combo, kRadius, theme_.controlBorder, 0.0f);
     painter_.Text(ModeLabel(autostart_), painter_.Format(12.0f, DWRITE_FONT_WEIGHT_NORMAL),
                   Rect(combo.left + 12.0f, combo.top, combo.right - 22.0f, combo.bottom), theme_.text);
     painter_.Text(L"\uE70D", painter_.IconFormat(8.0f),
