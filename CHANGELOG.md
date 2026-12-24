@@ -23,8 +23,9 @@ Notable changes, newest first. The format follows
   point it at another row, and a filter drops what it no longer shows. The footer says
   "N selected" while more than one row is selected. While several rows are selected,
   each selected row gets an outline: grey for the rows that do not hold the focus, and the
-  blue focus ring for the focused row (shown in a multi-selection even after a click, which
-  normally hides it).
+  blue focus ring for the focused row. After a mouse click the blue ring is drawn only when
+  that focused row is itself selected (Ctrl+click can leave a focused-but-unselected row);
+  the keyboard focus ring on an unselected row is unchanged.
 
 ### Changed
 

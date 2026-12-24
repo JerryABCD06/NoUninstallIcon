@@ -2202,12 +2202,16 @@ void MainWindow::DemoteHiddenFocus()
 
 void MainWindow::DrawFocusRing()
 {
-    // The accent (blue) ring marks the focused row. In a multi-selection it is
-    // shown even after a mouse click set focusRingVisible_ to false, so the row
-    // that has the focus is always distinguishable from the rest of the set
-    // (those get a grey outline from DrawSelectionMarks).
-    const bool multiSelectionInList = focus_ == FocusTarget::List && selectedKeys_.size() > 1;
-    if (aboutOpen_ || (!focusRingVisible_ && !multiSelectionInList)) return;
+    // The accent (blue) ring marks the focused row. After a mouse click
+    // focusRingVisible_ is false and the ring must not mark a row that merely
+    // has the focus: in a multi-selection it is drawn only when the focused row
+    // is itself selected (Ctrl+click can take the focused row out of the set,
+    // leaving a focused-but-unselected row that has no business looking selected).
+    // With the keyboard (focusRingVisible_ true) the ring is the focus indication
+    // and is shown whether or not the focused row is selected, as it always was.
+    const bool focusedInMultiSet = focus_ == FocusTarget::List && selectedKeys_.size() > 1 &&
+                                   focusRow_ >= 0 && IsSelectedRow(focusRow_);
+    if (aboutOpen_ || (!focusRingVisible_ && !focusedInMultiSet)) return;
 
     Layout layout = ComputeLayout();
     D2D1_RECT_F rect{0.0f, 0.0f, 0.0f, 0.0f};
