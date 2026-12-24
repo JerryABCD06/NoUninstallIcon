@@ -80,7 +80,7 @@ Notable changes, newest first. The format follows
   a theme-following neutral card (white in light, `dialogBg` in dark) with a 1 DIP
   `dialogStroke` border and a soft shadow, 48 DIP tall. On the left a 20 DIP severity
   disc with the glyph WinUI's InfoBar uses for it (Segoe Fluent Icons F13E / F13D /
-  F13F; 22 DIP, nudged 1 DIP right to centre the ink) — success: green + check,
+  F13F; 22 DIP, ink centred then nudged 0.5 DIP left and up) — success: green + check,
   error: critical red + ✕, information: accent + plain i. Text is 13 DIP primary.
   Undo is a real button (accent text,
   hover fill, width measured from `toast.undo` in `toastUndoWidth_`); a 32 DIP ✕ close
