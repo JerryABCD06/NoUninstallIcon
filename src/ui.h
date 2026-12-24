@@ -148,6 +148,10 @@ private:
     D2D1_RECT_F AboutLinkRect(const Layout& layout);
 
     ID2D1Bitmap* IconFor(const std::wstring& path, int size);
+    // Moves the icons this frame asked for to the front of the queue, keeping
+    // their on-screen order. Called once per Draw(); without it a fast scroll
+    // left the visible rows waiting behind every row scrolled past.
+    void PrioritizeVisibleIcons();
 
     void SetSearchFocus(bool focused);
     // adoptFirstRow is for keyboard entry: with no row pointed at yet, take row 0
@@ -237,13 +241,16 @@ private:
     std::map<std::wstring, ComPtr<ID2D1Bitmap>> icons_;
 
     // Icon extraction is slow enough (a .lnk has to be resolved) that doing it
-    // during a paint stalls the window while scrolling.
-    std::thread iconThread_;
+    // during a paint stalls the window while scrolling. A small pool, so one slow
+    // shortcut does not hold up every icon behind it.
+    std::vector<std::thread> iconThreads_;
     std::mutex iconMutex_;
     std::condition_variable iconCv_;
     std::deque<std::wstring> iconQueue_;
     std::set<std::wstring> iconRequested_;
     std::vector<std::pair<std::wstring, ComPtr<IWICBitmap>>> iconReady_;
+    // UI thread only: the not-yet-ready paths this frame asked for, in screen order.
+    std::vector<std::wstring> iconWanted_;
     bool iconStop_ = false;
 
     float langButtonWidth_ = 120.0f;

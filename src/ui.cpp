@@ -40,6 +40,11 @@ constexpr wchar_t kIconInfo[] = L"\uE946";
 constexpr size_t kMaxQueryLength = 200;
 constexpr size_t kMaxClipboardLength = 4096;
 
+// Icon extraction workers. SHGetFileInfo on a shortcut can take seconds when the
+// target is slow (an offline network share, a cold shell icon cache): one worker
+// meant every icon behind such a shortcut waited with it.
+constexpr int kIconWorkers = 3;
+
 constexpr wchar_t kAuthorUrl[] = L"https://github.com/JerryABCD06/";
 constexpr wchar_t kAuthorDisplay[] = L"github.com/JerryABCD06";
 
@@ -545,6 +550,7 @@ MainWindow::Layout MainWindow::ComputeLayout() const
 
 void MainWindow::Draw()
 {
+    iconWanted_.clear();
     Layout layout = ComputeLayout();
     DrawHeader(layout);
     DrawToolbar(layout);
@@ -554,6 +560,7 @@ void MainWindow::Draw()
     PublishAccessibility(layout);
     if (toastVisible_) DrawToast(layout);
     if (aboutOpen_) DrawAbout(layout);
+    PrioritizeVisibleIcons();
 }
 
 void MainWindow::DrawHeader(const Layout& layout)
@@ -1060,14 +1067,42 @@ ID2D1Bitmap* MainWindow::IconFor(const std::wstring& path, int size)
         std::lock_guard<std::mutex> guard(iconMutex_);
         if (iconRequested_.insert(path).second) iconQueue_.push_back(path);
     }
-    iconCv_.notify_one();
+    // Remember what this frame actually needs. Once the frame is drawn the queue
+    // is reordered to serve these first; everything else waits behind them.
+    if (std::find(iconWanted_.begin(), iconWanted_.end(), path) == iconWanted_.end())
+        iconWanted_.push_back(path);
+    iconCv_.notify_all();
     return nullptr;
+}
+
+void MainWindow::PrioritizeVisibleIcons()
+{
+    if (iconWanted_.empty()) return;
+    {
+        std::lock_guard<std::mutex> guard(iconMutex_);
+        // Move this frame's icons to the front, keeping their order on screen
+        // (top first): walking the list backwards and pushing each to the front.
+        // An icon that is no longer queued is either done already or is the one
+        // the worker is on right now; either way there is nothing to move.
+        for (auto it = iconWanted_.rbegin(); it != iconWanted_.rend(); ++it)
+        {
+            const auto found = std::find(iconQueue_.begin(), iconQueue_.end(), *it);
+            if (found == iconQueue_.end()) continue;
+            std::wstring moved = std::move(*found);
+            iconQueue_.erase(found);
+            iconQueue_.push_front(std::move(moved));
+        }
+    }
+    iconCv_.notify_all();
+    iconWanted_.clear();
 }
 
 void MainWindow::StartIconWorker()
 {
-    if (iconThread_.joinable()) return;
-    iconThread_ = std::thread([this]() { IconWorkerMain(); });
+    if (!iconThreads_.empty()) return;
+    iconThreads_.reserve(kIconWorkers);
+    for (int i = 0; i < kIconWorkers; ++i)
+        iconThreads_.emplace_back([this]() { IconWorkerMain(); });
 }
 
 void MainWindow::StopIconWorker()
@@ -1077,7 +1112,9 @@ void MainWindow::StopIconWorker()
         iconStop_ = true;
     }
     iconCv_.notify_all();
-    if (iconThread_.joinable()) iconThread_.join();
+    for (std::thread& thread : iconThreads_)
+        if (thread.joinable()) thread.join();
+    iconThreads_.clear();
 }
 
 void MainWindow::IconWorkerMain()

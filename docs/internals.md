@@ -152,8 +152,22 @@ Shell icons are slow to obtain, so they are fetched off the UI thread:
 3. The window copies the finished bitmaps into `ID2D1Bitmap`s on the UI thread — D2D
    resources are not thread safe — and repaints.
 
-The cache is keyed by shortcut path and lives for the process. The worker thread is
-started when the window is created and joined in `WM_DESTROY`; leaving it running past
+Two things keep a fast scroll from leaving the visible rows without icons:
+
+- **What is on screen goes first.** `IconFor` remembers each missing path the frame asked
+  for (`iconWanted_`); at the end of `Draw()`, `PrioritizeVisibleIcons` moves them to the
+  front of the queue in screen order. Without it the queue was plain FIFO: scrolling past
+  300 rows queued all of them in order, so the row now visible waited for every row
+  scrolled past. (Seen in the worker log: after a wheel storm the pre-fix build kept
+  taking Item 001, 002, … while the window was already showing the bottom of the list.)
+- **A pool of three workers, not one.** `SHGetFileInfo` on a shortcut can take seconds (a
+  cold shell icon cache; one measurement here had a single shortcut take 10.4 s). One
+  worker meant every icon behind that shortcut waited with it. With the pool, the other
+  two keep going: in a test that made one icon sleep 8 s, the 1-worker build completed the
+  bottom-visible icons only after the sleep, the 3-worker build completed them ~0.5 s in.
+
+The cache is keyed by shortcut path and lives for the process. The workers are started
+when the window is created and joined in `WM_DESTROY`; leaving them running past
 destruction would post to a dead HWND.
 
 Off-screen rendering (`--screenshot`) has no worker, so `IconFor` extracts the icon

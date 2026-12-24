@@ -8,6 +8,16 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Icons no longer stall behind everything you scrolled past.** The icon queue was
+  first-come-first-served and served by one worker: a fast scroll enqueued every row that
+  passed by, so the rows actually on screen waited for all of them — and a single slow
+  `SHGetFileInfo` (a cold icon cache; one shortcut here took 10.4 s) held up everything
+  behind it. Now each frame moves the icons it is showing to the front of the queue, in
+  screen order, and three workers share the queue instead of one. In a test where one icon
+  was made to sleep 8 s, the 1-worker build completed the bottom-visible icons only after
+  the sleep (they finished 0–31 ms after it); the 3-worker build completed them about 0.5 s
+  after the slow icon started.
+
 - **The tray menu follows a light/dark switch made after logon.** The watcher is a
   long-running process; `SetPreferredAppMode(AllowDark)` did not pick up a later system
   theme change, so its menu stayed in the theme it had when it started. `ApplyNativeDarkMode`
@@ -19,6 +29,7 @@ Notable changes, newest first. The format follows
   standard tooltip unless `NIF_SHOWTIP` is set in the `NIM_SETVERSION` call, and it was
   not: the tooltip string had been filled in since the beginning, but the shell never
   displayed it. `AddIcon` now sets the flag alongside the version.
+
 ## [0.1.1] - 2026-11-09
 
 ### Fixed
