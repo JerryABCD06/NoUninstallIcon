@@ -460,6 +460,10 @@ void MainWindow::RebuildDisplay()
     // Rows appear after the scan; give the focused list something to point at.
     if (focus_ == FocusTarget::List && focusRow_ < 0 && model_->RowCount() > 0) focusRow_ = 0;
     SyncSelection();
+    // The group action button can vanish with the rebuild: under the 已隐藏 filter
+    // "全部取消隐藏" empties the group it lives on (and a filter change may remove
+    // it too). Do not leave the keyboard focus on a control that is not there.
+    DemoteHiddenFocus();
 }
 
 void MainWindow::ClampScroll()
@@ -805,17 +809,24 @@ void MainWindow::DrawFilterMenu()
         if (filterItemHot_ == i || filterMenuFocus_ == i)
             painter_.FillRound(menu.items[i], 4.0f, theme_.hover);
 
+        const bool pointerOver = filterItemHot_ == i;
         const float cx = menu.items[i].left + 28.0f;
         const float cy = (menu.items[i].top + menu.items[i].bottom) * 0.5f;
-        const D2D1_RECT_F ring = Rect(cx - 10.0f, cy - 10.0f, cx + 10.0f, cy + 10.0f);
+        const D2D1_RECT_F disc = Rect(cx - 10.0f, cy - 10.0f, cx + 10.0f, cy + 10.0f);
         if (checked)
         {
-            painter_.StrokeRound(ring, 10.0f, theme_.accent, 2.0f);
-            painter_.Circle(D2D1::Point2F(cx, cy), 5.0f, theme_.accent);
+            // WinUI RadioButton: selected is the accent-filled 20 DIP disc with a
+            // TextOnAccent dot (12 DIP at rest, 14 DIP under the pointer, 10 DIP
+            // while pressed).
+            painter_.FillRound(disc, 10.0f, theme_.accent);
+            painter_.Circle(D2D1::Point2F(cx, cy), pointerOver ? 7.0f : 6.0f, theme_.onAccent);
         }
         else
         {
-            painter_.StrokeRound(ring, 10.0f, theme_.checkBorder, 1.0f);
+            // Unselected: the subtle ControlAltFill disc inside the 1 DIP
+            // ControlStrongStroke outline (a hair stronger under the pointer).
+            painter_.FillRound(disc, 10.0f, WithAlpha(theme_.text, pointerOver ? 0.07f : 0.035f));
+            painter_.StrokeRound(disc, 10.0f, theme_.checkBorder, 1.0f);
         }
 
         painter_.Text(i18n::T(FilterLabelKey(kFilterModes[i])), painter_.Format(14.0f, DWRITE_FONT_WEIGHT_NORMAL),
@@ -1853,24 +1864,63 @@ std::vector<int> MainWindow::SelectedItemIndices(bool* allHidden) const
     return indices;
 }
 
+void MainWindow::FocusAfterHiddenMove(const std::wstring& movedKey, int oldGroup, const std::wstring& successorKey)
+{
+    if (!model_ || model_->filter != FilterMode::Hidden) return;
+    const int movedRow = RowForKey(movedKey);
+    if (movedRow < 0) return;
+    if (model_->GroupOfRow(movedRow) == oldGroup) return;  // it did not move
+
+    // The item flew to another group; the focus stays where the row was, on the
+    // shortcut that took its place. The selection follows it (otherwise the next
+    // Space would act on the row that flew away).
+    int target = RowForKey(successorKey);
+    if (target < 0) target = movedRow;  // only one row in the list: stay on it
+    focusRow_ = target;
+    SelectOnlyRow(target);
+    EnsureVisible(focusRow_);
+    Invalidate();
+    AnnounceFocus();  // the screen reader hears the neighbour, with its group prefix
+}
+
 void MainWindow::ToggleSelectedState()
 {
     if (!model_) return;
     bool allHidden = true;
     const std::vector<int> itemIndices = SelectedItemIndices(&allHidden);
+
+    // In the 已隐藏 filter a toggle moves the row to another group. Remember where
+    // it was and which shortcut was right below it (above when it was the last
+    // row) before anything changes: the row index will mean something else after.
+    std::wstring movedKey;
+    std::wstring successorKey;
+    int oldGroup = -1;
+    if (model_->filter == FilterMode::Hidden && focusRow_ >= 0 && focusRow_ < model_->RowCount())
+    {
+        movedKey = RowKey(focusRow_);
+        oldGroup = model_->GroupOfRow(focusRow_);
+        if (focusRow_ + 1 < model_->RowCount()) successorKey = RowKey(focusRow_ + 1);
+        else if (focusRow_ - 1 >= 0) successorKey = RowKey(focusRow_ - 1);
+    }
+
     if (itemIndices.empty())
     {
         // Nothing is selected: the focused row is the one being acted on.
         if (focusRow_ >= 0) ToggleRow(focusRow_);
-        return;
     }
-    const bool hide = !allHidden;  // all hidden -> restore; mixed -> hide
-    if (itemIndices.size() == 1)
+    else
     {
-        if (callbacks.toggleItem) callbacks.toggleItem(itemIndices[0], hide);
-        return;
+        const bool hide = !allHidden;  // all hidden -> restore; mixed -> hide
+        if (itemIndices.size() == 1)
+        {
+            if (callbacks.toggleItem) callbacks.toggleItem(itemIndices[0], hide);
+        }
+        else if (callbacks.toggleItems)
+        {
+            callbacks.toggleItems(itemIndices, hide);
+        }
     }
-    if (callbacks.toggleItems) callbacks.toggleItems(itemIndices, hide);
+    if (!movedKey.empty()) FocusAfterHiddenMove(movedKey, oldGroup, successorKey);
 }
 
 void MainWindow::ToggleSelectionCheck()

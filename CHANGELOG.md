@@ -92,6 +92,21 @@ Notable changes, newest first. The format follows
   Offscreen renders look the same because `RenderToPng` fills its bitmap with
   `theme.windowBg`.
 
+- **The filter flyout's radios follow the WinUI RadioButton look.** A 20 DIP circle with a
+  1 DIP `ControlStrongStroke` ring and a subtle `ControlAltFill` disc when unselected; when
+  selected the whole disc is accent-filled with a `TextOnAccent` dot (12 DIP at rest, 14
+  DIP under the pointer). The old look (2 DIP accent ring + accent dot) was not Fluent.
+- **Keyboard toggles under the 已隐藏 filter leave the focus where the row was.** Space /
+  Enter on a focused row that jumps to another group now puts the focus on the shortcut
+  that was directly below it in the old order (on the one above when it was the last row
+  of the whole list), and the single selection follows it so the next Space acts on that
+  neighbour. It is one rule (`FocusAfterHiddenMove`), not a spot fix per call site;
+  `AnnounceFocus` raises the normal focus-changed event so Narrator reads the neighbour
+  with its group prefix. Other filters, where a toggle does not move rows, are unchanged
+  (focus stays on the same shortcut). Also: when the group action button disappears after
+  「全部取消隐藏」, `RebuildDisplay` now demotes the keyboard focus back to the list
+  (`DemoteHiddenFocus`) instead of leaving it on a control that is gone.
+
 ### Fixed
 
 - **UI Automation tree navigation only ever exposed the first control.** In `Navigate`

@@ -250,6 +250,11 @@ private:
     // Space / Enter: hide every selected row, or restore it when they are all
     // hidden already. One transaction (see App::HandleToggleMany).
     void ToggleSelectedState();
+    // 已隐藏 filter: a keyboard toggle moved the focused row to another group.
+    // After the regroup the focus goes to the neighbour that took its place (the
+    // row below in the old order; the row above when it was the last one), and
+    // the single selection follows it so the next Space acts on that neighbour.
+    void FocusAfterHiddenMove(const std::wstring& movedKey, int oldGroup, const std::wstring& successorKey);
     // After Shift / Ctrl+Shift re-selected a range: push the focused row's
     // IsSelected to UIA if it flipped, and say how many rows are selected now.
     void AfterRangeSelection(bool wasFocusSelected);

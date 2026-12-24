@@ -260,6 +260,21 @@ its four RadioButtons (the same Dialog element the About card uses), with
 `filterMenuFocus_` as the focused flag and `selected` as IsSelected; `Select()` posts
 `kMessageFilterSelect` to apply the filter.
 
+Focus after a regroup: only the 已隐藏 filter moves rows when the user toggles them.
+`ToggleSelectedState` captures, before the toggle, the focused key, its group and the key
+of the row below it (the row above when it was the last row). `FocusAfterHiddenMove`
+then checks whether that key's group changed; if so it puts `focusRow_` on the saved
+neighbour, calls `SelectOnlyRow` on it (so the single selection — and therefore the next
+Space — is there, not on the row that flew away) and announces the focus with
+`AnnounceFocus()`. If the group did not change nothing happens. `RebuildDisplay` ends with
+`DemoteHiddenFocus()`: the group action button can vanish with the rebuild (under 已隐藏
+「全部取消隐藏」empties its group), so the focus must not stay on a control that is gone.
+
+Flyout radios: 20 DIP disc, 1 DIP stroke, unselected = subtle `ControlAltFill` disc inside
+`ControlStrongStroke`; selected = accent disc with a `TextOnAccent` dot, 12 DIP at rest and
+14 DIP when the pointer is on the item (10 DIP pressed is not modelled — this is not a
+press-and-hold control).
+
 ## Accessibility publishing
 
 `PublishAccessibility(layout)` is called from `Draw()`, after the list has been drawn and
