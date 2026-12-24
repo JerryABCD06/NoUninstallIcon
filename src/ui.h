@@ -166,7 +166,7 @@ private:
         D2D1_RECT_F title{};
         D2D1_RECT_F items[4]{};
     };
-    FilterMenuGeometry ComputeFilterMenu() const;
+    FilterMenuGeometry ComputeFilterMenu();
     void DrawFilterMenu();
     void OpenFilterMenu();
     void CloseFilterMenu();
@@ -276,6 +276,7 @@ private:
     void ShowAutostartMenu();
     void ShowContextMenu(int rowIndex, bool fromKeyboard = false);
     void ShowContextForFocus();
+    void ShowSystemMenu(const POINT& screenPoint);
     bool menuOpen_ = false;
     void ClampScroll();
     void ReportError(const std::wstring& text);

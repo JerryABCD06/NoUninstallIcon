@@ -269,11 +269,31 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
         OnChar(static_cast<wchar_t>(wparam));
         return 0;
     case WM_CONTEXTMENU:
+    {
+        // A right click on the caption band arrives here through DefWindowProc's
+        // WM_NCRBUTTONUP → WM_CONTEXTMENU. That strip is the caption: it opens
+        // the Windows system menu (restore / move / size / minimize / maximize /
+        // close), not the list's context menu.
+        if (lparam != -1)
+        {
+            POINT pt{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+            POINT client = pt;
+            ScreenToClient(hwnd_, &client);
+            const float fx = static_cast<float>(client.x) / scale_;
+            const float fy = static_cast<float>(client.y) / scale_;
+            if (fy >= 0.0f && fy < kTitleBandHeight && fx >= 0.0f &&
+                fx < static_cast<float>(clientWidth_) / scale_)
+            {
+                ShowSystemMenu(pt);
+                return 0;
+            }
+        }
         LogLineF(L"key: ctxmenu focus=%d lparam=%ld", static_cast<int>(focus_), static_cast<long>(static_cast<INT_PTR>(lparam)));
         // DefWindowProc turns a menu key it does not recognise into this, which
         // is how the touch keyboard delivers it.
         ShowContextForFocus();
         return 0;
+    }
     case WM_TIMER:
         OnTimer(wparam);
         return 0;
@@ -897,15 +917,32 @@ void MainWindow::DrawFilterButton(const Layout& layout)
                   DWRITE_TEXT_ALIGNMENT_CENTER, false);
 }
 
-MainWindow::FilterMenuGeometry MainWindow::ComputeFilterMenu() const
+MainWindow::FilterMenuGeometry MainWindow::ComputeFilterMenu()
 {
     FilterMenuGeometry menu;
     const Layout layout = ComputeLayout();
-    const float width = 236.0f;
     const float titleHeight = 34.0f;
     const float itemHeight = 38.0f;
     const float pad = 4.0f;
     const float clientW = static_cast<float>(clientWidth_) / (scale_ > 0.0f ? scale_ : 1.0f);
+
+    // Width follows the labels: 236 DIP was fine for the short ones, but
+    // "Deinstallationsprogramme" / "Programmi di disinstallazione" (and the
+    // CJK ones) need more room — the fixed text rect clipped them. Same formats
+    // as DrawFilterMenu; the title has 14+14 DIP of side padding, an item label
+    // starts 48+pad after the item's left edge and ends 8 DIP before its right,
+    // so the label needs width-64.
+    float width = 236.0f;
+    {
+        IDWriteTextFormat* titleFormat = painter_.Format(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+        IDWriteTextFormat* itemFormat = painter_.Format(14.0f, DWRITE_FONT_WEIGHT_NORMAL);
+        width = std::max(width, painter_.TextWidth(i18n::T(L"filter.title"), titleFormat, 2000.0f) + 36.0f);
+        for (int i = 0; i < kFilterOptionCount; ++i)
+            width = std::max(width, painter_.TextWidth(i18n::T(FilterLabelKey(kFilterModes[i])), itemFormat, 2000.0f) +
+                                        72.0f);
+    }
+    // Never wider than the window (16 DIP of air), and never narrower than before.
+    width = std::min(width, std::max(236.0f, clientW - 16.0f));
     float x = layout.filterButton.left;
     if (x + width > clientW - 8.0f) x = clientW - 8.0f - width;
     if (x < 8.0f) x = 8.0f;
@@ -3436,6 +3473,45 @@ void MainWindow::ShowContextForFocus()
     }
 
     menuOpen_ = false;
+}
+
+void MainWindow::ShowSystemMenu(const POINT& screenPoint)
+{
+    // Show a copy of the window's system menu. TrackPopupMenu on the
+    // GetSystemMenu handle itself fails with ERROR_INVALID_MENU_HANDLE (1401)
+    // while PowerToys' Always On Top is running (a known PowerToys bug), so
+    // clone the items — same text and command ids, both system-localised — into
+    // a popup of our own and show that. The chosen id still goes through
+    // WM_SYSCOMMAND, so Windows performs the command as usual.
+    HMENU system = GetSystemMenu(hwnd_, FALSE);
+    if (!system) return;
+    HMENU popup = CreatePopupMenu();
+    if (!popup) return;
+
+    const bool zoomed = IsZoomed(hwnd_) != FALSE;
+    const int count = GetMenuItemCount(system);
+    for (int i = 0; i < count; ++i)
+    {
+        wchar_t text[256]{};
+        const UINT id = GetMenuItemID(system, i);
+        const int length = GetMenuStringW(system, i, text, 256, MF_BYPOSITION);
+        if (id == static_cast<UINT>(-1) || length <= 0)
+        {
+            AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
+            continue;
+        }
+        // TrackPopupMenu does not run the window-procedure pass that normally
+        // enables the items; mirror the window state here.
+        UINT flags = MF_STRING;
+        if (id == SC_RESTORE && !zoomed) flags |= MF_GRAYED;
+        if ((id == SC_MOVE || id == SC_SIZE || id == SC_MAXIMIZE) && zoomed) flags |= MF_GRAYED;
+        AppendMenuW(popup, flags, id, text);
+    }
+
+    const int command = TrackPopupMenu(popup, TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPoint.x, screenPoint.y, 0,
+                                       hwnd_, nullptr);
+    DestroyMenu(popup);
+    if (command) PostMessageW(hwnd_, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
 }
 
 void MainWindow::ShowContextMenu(int rowIndex, bool fromKeyboard)

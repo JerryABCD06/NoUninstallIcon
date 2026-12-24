@@ -90,6 +90,14 @@ handles the caption-button hit test itself (returning the HT code), and that is 
 runs the hover animation and the Snap Layouts flyout; our `WM_NCHITTEST` covers the
 rest of the band and the edges, and is the fallback wherever DWM declines.
 
+Right-clicking the band: `DefWindowProc` turns the `HTCAPTION` `WM_NCRBUTTONUP` into
+`WM_CONTEXTMENU`; `HandleMessage` recognises the point as the band (client y below
+`kTitleBandHeight`) and calls `ShowSystemMenu`. It copies the `GetSystemMenu` items —
+localized text and command ids — into a popup of its own and calls `TrackPopupMenu` on
+that; the raw system-menu handle fails with `ERROR_INVALID_MENU_HANDLE` (1401) while
+PowerToys' Always On Top is running. The chosen id is posted as `WM_SYSCOMMAND`, and
+the restore / move / size items are enabled from the current `IsZoomed` state.
+
 ## The painter
 
 `Painter` is a thin wrapper over an `ID2D1RenderTarget`:

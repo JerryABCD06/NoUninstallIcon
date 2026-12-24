@@ -141,6 +141,20 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Right-clicking the caption band opens the Windows window menu.** DefWindowProc
+  turns the band's `HTCAPTION` right-click into `WM_CONTEXTMENU`, which our handler
+  treated as the list's context menu. In the band it now shows the system menu: a
+  popup built from the `GetSystemMenu` items (same localized text and command ids,
+  restore / move / size enabled state mirrored) and the chosen id is posted as
+  `WM_SYSCOMMAND`. The items are copied into our own popup because `TrackPopupMenu` on
+  the system-menu handle itself fails with `ERROR_INVALID_MENU_HANDLE` (1401) while
+  PowerToys' Always On Top is running (a known PowerToys bug; it reproduces here).
+
+- **The filter flyout fits its labels.** Its width was a fixed 236 DIP, which clipped
+  the longer translations. It now measures the title and the four labels with the fonts
+  they are drawn with (at least 236 DIP, capped to the window width); Italian grows to
+  253.6 DIP for "Programmi di disinstallazione". `ComputeFilterMenu` is no longer const.
+
 - **The toolbar divider follows the layout again.** `DrawHeader` drew its horizontal
   rule at a literal y = 132 (old toolbar bottom 116 + 16), which the caption band had
   left behind above the toolbar. It is now `layout.search.bottom + 16` and sits below
