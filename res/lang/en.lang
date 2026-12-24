@@ -41,7 +41,7 @@ toast.failed={0} could not be changed
 toast.undo=Undo
 
 empty.search=Nothing matches "{0}"
-hint.keys=Space toggles \u00B7 Enter opens the file location
+hint.keys=Space / Enter toggles \u00B7 click the checkbox or double-click a row
 
 error.elevation=Administrator rights are required to change system-wide shortcuts.
 error.store=The state file could not be written.

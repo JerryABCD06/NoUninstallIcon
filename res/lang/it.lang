@@ -45,7 +45,7 @@ toast.shownItem=«{0}» riapparirà nel menu Start.
 toast.stillHiddenItem=Questo strumento non nasconde più «{0}», ma qualcos'altro lo fa ancora.
 
 empty.search=Nessun risultato per «{0}»
-hint.keys=Spazio attiva · Invio apre la posizione del file
+hint.keys=Spazio / Invio attiva · fai clic sulla casella o doppio clic su una riga
 
 error.elevation=Modificare le scorciatoie di tutti gli utenti richiede i privilegi di amministratore.
 error.store=Impossibile scrivere il file di stato.

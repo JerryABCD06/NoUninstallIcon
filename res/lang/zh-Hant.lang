@@ -41,7 +41,7 @@ toast.failed=有 {0} 項無法修改
 toast.undo=復原
 
 empty.search=沒有符合“{0}”的項目
-hint.keys=空格鍵切換勾選 · Enter 開啟檔案位置
+hint.keys=空格 / Enter 切換勾選 · 按一下核取方塊或連按兩下項目切換
 
 error.elevation=修改所有使用者的捷徑需要系統管理員權限。
 error.store=狀態檔寫入失敗。

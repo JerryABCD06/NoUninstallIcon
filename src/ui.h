@@ -190,6 +190,13 @@ private:
     void ScrollTo(float offset);
     void EnsureVisible(int rowIndex);
     int RowAtPoint(float y, float* rowTop) const;
+    // One definition of the checkbox square, shared by DrawRow and the hit test
+    // (the test grows it by kCheckHitPad).
+    D2D1_RECT_F CheckboxRect(const D2D1_RECT_F& row) const;
+    bool PointOnCheckbox(int row, float x, float y) const;
+    // The single place that flips one row from the mouse or the keyboard:
+    // checkbox click, double click, Space and Enter all mean the same thing.
+    void ToggleRow(int row);
     void ShowLanguageMenu();
     void ShowAutostartMenu();
     void ShowContextMenu(int rowIndex, bool fromKeyboard = false);

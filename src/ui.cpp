@@ -27,6 +27,8 @@ constexpr float kFooterHeight = 46.0f;
 constexpr float kRadius = 6.0f;
 constexpr float kCheckLeft = 28.0f;
 constexpr float kCheckSize = 20.0f;
+// The checkbox is 20 DIP; the click area is grown by this much on every side.
+constexpr float kCheckHitPad = 4.0f;
 constexpr float kIconLeft = 64.0f;
 constexpr float kTextLeft = 96.0f;
 
@@ -176,11 +178,17 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
         return 0;
     case WM_LBUTTONDBLCLK:
     {
+        float x = static_cast<float>(GET_X_LPARAM(lparam)) / scale_;
         float y = static_cast<float>(GET_Y_LPARAM(lparam)) / scale_;
         D2D1_RECT_F band{};
         if (HeaderGroupAtPoint(y, &band) >= 0) return 0;  // the header is on top
         int row = RowAtPoint(y, nullptr);
-        if (row >= 0 && callbacks.openLocation) callbacks.openLocation(model_->rows[row]);
+        if (row < 0 || !model_) return 0;
+        // A double click on the checkbox is two presses on the checkbox: the first
+        // one already toggled, and this message stands in for the second press.
+        // Acting on it again would flip the row straight back.
+        if (PointOnCheckbox(row, x, y)) return 0;
+        ToggleRow(row);
         return 0;
     }
     case WM_CAPTURECHANGED:
@@ -893,8 +901,7 @@ void MainWindow::DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowInd
 
     bool checked = item->managed && item->desiredHidden;
     float centerY = rect.top + (rect.bottom - rect.top) * 0.5f;
-    D2D1_RECT_F check = Rect(kCheckLeft, centerY - kCheckSize * 0.5f, kCheckLeft + kCheckSize,
-                             centerY + kCheckSize * 0.5f);
+    const D2D1_RECT_F check = CheckboxRect(rect);
 
     if (checked)
     {
@@ -1292,6 +1299,34 @@ int MainWindow::RowAtPoint(float y, float* rowTop) const
     return -1;
 }
 
+D2D1_RECT_F MainWindow::CheckboxRect(const D2D1_RECT_F& row) const
+{
+    const float centerY = row.top + (row.bottom - row.top) * 0.5f;
+    return Rect(kCheckLeft, centerY - kCheckSize * 0.5f, kCheckLeft + kCheckSize, centerY + kCheckSize * 0.5f);
+}
+
+bool MainWindow::PointOnCheckbox(int row, float x, float y) const
+{
+    const Layout layout = ComputeLayout();
+    for (const Entry& entry : entries_)
+    {
+        if (entry.header || entry.value != row) continue;
+        const float top = layout.list.top + entry.top - scroll_;
+        const D2D1_RECT_F check = CheckboxRect(Rect(layout.list.left, top, layout.list.right, top + entry.height));
+        return ContainsPoint(Inset(check, -kCheckHitPad, -kCheckHitPad), x, y);
+    }
+    return false;
+}
+
+void MainWindow::ToggleRow(int row)
+{
+    if (!model_ || row < 0 || row >= static_cast<int>(model_->rows.size())) return;
+    const ShortcutItem* item = model_->At(row);
+    if (!item) return;
+    const bool hide = !(item->managed && item->desiredHidden);
+    if (callbacks.toggleItem) callbacks.toggleItem(model_->rows[row], hide);
+}
+
 void MainWindow::OnLeftDown(int x, int y)
 {
     float fx = static_cast<float>(x) / scale_;
@@ -1429,13 +1464,10 @@ void MainWindow::OnLeftDown(int x, int y)
         // changed before the press finished.
         focusRow_ = row;
         SetFocusTarget(FocusTarget::List);
-        // The whole row toggles; the checkbox is just its indicator.
-        if (model_)
-        {
-            const ShortcutItem* item = model_->At(row);
-            bool hidden = !(item->managed && item->desiredHidden);
-            if (callbacks.toggleItem) callbacks.toggleItem(model_->rows[row], hidden);
-        }
+        // A click selects the row. Only the checkbox throws the switch here; the
+        // rest of the row is safe to click, which is also what multi-selection
+        // will build on. (Double click toggles too; see WM_LBUTTONDBLCLK.)
+        if (PointOnCheckbox(row, fx, fy)) ToggleRow(row);
         Invalidate();
         return;
     }
@@ -1784,19 +1816,10 @@ void MainWindow::HandleListKey(WPARAM key)
         return;
     }
     case VK_SPACE:
-        if (focusRow_ >= 0 && focusRow_ < rows)
-        {
-            const ShortcutItem* item = model_->At(focusRow_);
-            if (item)
-            {
-                bool hidden = !(item->managed && item->desiredHidden);
-                if (callbacks.toggleItem) callbacks.toggleItem(model_->rows[focusRow_], hidden);
-            }
-        }
-        return;
     case VK_RETURN:
-        if (focusRow_ >= 0 && focusRow_ < rows && callbacks.openLocation)
-            callbacks.openLocation(model_->rows[focusRow_]);
+        // Enter throws the same switch as Space and the checkbox. Opening the
+        // location moved to the context menu when double click let go of it.
+        ToggleRow(focusRow_);
         return;
     default:
         return;

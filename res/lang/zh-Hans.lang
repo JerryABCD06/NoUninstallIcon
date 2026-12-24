@@ -41,7 +41,7 @@ toast.failed=有 {0} 项无法修改
 toast.undo=撤销
 
 empty.search=没有匹配“{0}”的项
-hint.keys=空格键切换勾选 · 回车打开文件位置
+hint.keys=空格 / 回车切换勾选 · 单击复选框或双击条目切换
 
 error.elevation=修改所有用户的快捷方式需要管理员权限。
 error.store=状态文件写入失败。

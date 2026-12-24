@@ -45,7 +45,7 @@ toast.shownItem=«{0}» vuelve a aparecer en el menú Inicio.
 toast.stillHiddenItem=Esta herramienta ya no oculta «{0}», pero algo más lo sigue ocultando.
 
 empty.search=Ningún resultado para «{0}»
-hint.keys=Espacio alterna · Intro abre la ubicación del archivo
+hint.keys=Espacio / Intro alterna · haga clic en la casilla o doble clic en una fila
 
 error.elevation=Cambiar accesos directos de todos los usuarios requiere permisos de administrador.
 error.store=No se pudo escribir el archivo de estado.

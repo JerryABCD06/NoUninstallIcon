@@ -41,7 +41,7 @@ toast.failed={0} 件を変更できませんでした
 toast.undo=元に戻す
 
 empty.search=“{0}”に一致する項目はありません
-hint.keys=Space で切り替え · Enter でファイルの場所を開く
+hint.keys=Space / Enter で切り替え · チェックボックスをクリック、または行をダブルクリック
 
 error.elevation=全ユーザーのショートカットを変更するには管理者権限が必要です。
 error.store=状態ファイルを書き込めませんでした。

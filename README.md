@@ -85,7 +85,9 @@ The mode dropdown is the "hide automatically" switch:
 The language dropdown lists **System** — follow the Windows display language — followed by
 every embedded language. Choosing one applies immediately and is remembered.
 
-Right-clicking a row offers the toggle and *Open shortcut location*.
+Clicking a row only selects it. To hide or unhide it, click its checkbox, double-click
+the row, or press `Space` / `Enter`. Right-clicking a row offers the toggle and
+*Open shortcut location*.
 
 ### Keyboard
 
@@ -94,8 +96,7 @@ Right-clicking a row offers the toggle and *Open shortcut location*.
 | `Up` / `Down` | move the selection by one entry |
 | `Home` / `End` | first / last entry |
 | `PgUp` / `PgDn` | one screen up or down; the selection moves with it |
-| `Space` | hide or unhide the selected entry |
-| `Enter` | open the selected shortcut's location |
+| `Space` / `Enter` | hide or unhide the selected entry |
 | `Apps`, `Shift+F10` | context menu for whatever has focus |
 | `Ctrl+F` | jump to the search box |
 | `Tab` / `Shift+Tab` | move between the search box, the list and the toolbar |

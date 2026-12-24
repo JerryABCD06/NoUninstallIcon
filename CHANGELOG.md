@@ -6,6 +6,15 @@ Notable changes, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Clicking a row selects it; it no longer toggles.** The checkbox is the toggle now
+  (clicked directly; its hit area is grown 4 DIP on each side), and a double click on the
+  row toggles too. Double click no longer opens the shortcut's location — that stays in
+  the context menu and on the Apps key. `Enter` toggles like `Space` instead of opening
+  the location. This is the groundwork for multi-selection: a plain click has to be a
+  selection gesture before it can carry a set of rows.
+
 ### Fixed
 
 - **Icons no longer stall behind everything you scrolled past.** The icon queue was

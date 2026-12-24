@@ -45,7 +45,7 @@ toast.shownItem=“{0}” voltará a aparecer no menu Iniciar.
 toast.stillHiddenItem=Esta ferramenta não oculta mais “{0}”, mas algo ainda o oculta.
 
 empty.search=Nenhum resultado para “{0}”
-hint.keys=Espaço alterna · Enter abre o local do arquivo
+hint.keys=Espaço / Enter alterna · clique na caixa ou dê duplo clique na linha
 
 error.elevation=Alterar atalhos de todos os usuários exige privilégios de administrador.
 error.store=Não foi possível gravar o arquivo de estado.

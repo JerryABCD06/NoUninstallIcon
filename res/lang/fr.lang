@@ -45,7 +45,7 @@ toast.shownItem=« {0} » réapparaît dans le menu Démarrer.
 toast.stillHiddenItem=Cet outil ne masque plus « {0} », mais autre chose le fait encore.
 
 empty.search=Aucun résultat pour « {0} »
-hint.keys=Espace bascule · Entrée ouvre l'emplacement du fichier
+hint.keys=Espace / Entrée bascule · cochez la case ou double-cliquez sur une ligne
 
 error.elevation=Modifier les raccourcis de tous les utilisateurs exige des droits d'administrateur.
 error.store=Le fichier d'état n'a pas pu être écrit.

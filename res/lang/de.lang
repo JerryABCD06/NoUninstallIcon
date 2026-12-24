@@ -45,7 +45,7 @@ toast.shownItem=„{0}“ erscheint wieder im Startmenü.
 toast.stillHiddenItem=Dieses Werkzeug blendet „{0}“ nicht mehr aus, anderweitig bleibt sie verborgen.
 
 empty.search=Keine Treffer für „{0}“
-hint.keys=Leertaste schaltet um · Eingabetaste öffnet den Speicherort
+hint.keys=Leertaste / Eingabe schaltet um · Kästchen anklicken oder Zeile doppelklicken
 
 error.elevation=Zum Ändern systemweiter Verknüpfungen sind Administratorrechte nötig.
 error.store=Die Zustandsdatei konnte nicht geschrieben werden.
