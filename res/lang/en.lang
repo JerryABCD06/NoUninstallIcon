@@ -105,3 +105,6 @@ autostart.portable_note=Portable mode: creates a sign-in task outside this folde
 toast.watchOn=Monitoring now: icons restored by installers are hidden again straight away.
 toast.onceOn=Hides once each time you sign in, then exits.
 autostart.silent=Watch (no tray icon)
+menu.hideSelected=Hide {0} selected
+menu.showSelected=Show {0} selected
+status.selected={0} selected

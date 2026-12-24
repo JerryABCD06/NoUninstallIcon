@@ -110,3 +110,6 @@ autostart.portable_note=Modo portátil: cria uma tarefa de entrada fora desta pa
 toast.watchOn=Monitorando agora: os ícones restaurados por uma instalação são ocultados na hora.
 toast.onceOn=Oculta uma vez a cada entrada e depois encerra.
 autostart.silent=Monitorar (sem ícone)
+menu.hideSelected=Ocultar {0} selecionados
+menu.showSelected=Mostrar {0} selecionados
+status.selected={0} selecionados

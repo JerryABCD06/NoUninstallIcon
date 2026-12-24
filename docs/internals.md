@@ -192,19 +192,42 @@ time. Measuring every prefix, the obvious alternative, was O(n) layouts per mous
 The composition string for an IME is drawn at the caret, and `WM_IME_CHAR` is ignored
 because the result already arrives through `WM_IME_COMPOSITION`.
 
-## Focus and hover
+## Focus, selection and hover
 
-Three pieces of transient state, none of them persisted:
+Four pieces of transient state, none of them persisted:
 
 | State | Meaning | Drawn as |
 |---|---|---|
-| `focusRow_` | the row the keyboard acts on | focus ring around the row |
+| `focusRow_` | the row the keyboard is on (after `Ctrl`+arrow it may sit outside the selection) | focus ring around the row (keyboard) |
+| `selectedKeys_` | the multi-selection: a set of shortcut keys | `theme_.pressed` fill on each selected row |
+| `anchorKey_` | the fixed end of a `Shift` range | – |
 | `hotRow_` | the row under the pointer | subtle fill |
-| `hotControl_` | the toolbar control under the pointer | subtle fill |
+
+The selection is stored by key (the same normalised path the state file uses), never by
+row index: a rescan or a search reorders the rows, so an index would point at another
+shortcut the moment the list is rebuilt. `SyncSelection()` runs at the end of
+`RebuildDisplay()` and drops keys that are no longer listed (and an anchor that is gone).
+
+`focusRow_` is the focus, not the selection: `Ctrl`+arrow moves it without touching
+`selectedKeys_`, and the focus ring then sits on a row that is not selected. A plain
+arrow (or a click without modifiers) calls `SelectOnlyRow`, which sets the selection to
+that row and makes it the anchor. `Shift`+move rebuilds the selection as the range from
+the anchor to the focus; the first Shift after Esc or after Tab uses the row focus was on
+before the move as the anchor. `Ctrl`+Space toggles one row's membership and makes it
+the anchor; `Ctrl`+A fills the set with every listed row; `Esc` clears set, anchor and
+focus.
+
+A toggle goes through one of three paths: `ToggleRow` for a single row (checkbox click,
+double click), `ToggleSelectedState` for `Space`/`Enter` over the set, and the context
+menu's bulk branch. The last two call `App::HandleToggleMany` — one transaction with one
+save, one toast and one undo entry; it is the same function the uninstall-group button
+now uses. The menu label says *Hide N selected* / *Show N selected* and the two
+open-location items are greyed out while more than one row is selected.
 
 They are independent: moving the mouse does not move the keyboard focus, and pressing a
 key does not fabricate a hover. Hover is cleared on `WM_MOUSELEAVE`, and a click on a
-group header clears `focusRow_` rather than leaving a row selected behind the header.
+group header (or on empty space) clears the selection and the focus rather than leaving
+a row selected behind the header.
 
 ## Accessibility publishing
 

@@ -110,3 +110,6 @@ autostart.portable_note=Modo portable: crea una tarea de inicio de sesión fuera
 toast.watchOn=Vigilancia activa: los iconos restaurados por una instalación se ocultan al instante.
 toast.onceOn=Oculta una vez en cada inicio de sesión y luego se cierra.
 autostart.silent=Vigilar (sin icono)
+menu.hideSelected=Ocultar {0} seleccionados
+menu.showSelected=Mostrar {0} seleccionados
+status.selected={0} seleccionados

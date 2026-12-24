@@ -86,21 +86,29 @@ The language dropdown lists **System** — follow the Windows display language �
 every embedded language. Choosing one applies immediately and is remembered.
 
 Clicking a row only selects it. To hide or unhide it, click its checkbox, double-click
-the row, or press `Space` / `Enter`. Right-clicking a row offers the toggle and
-*Open shortcut location*.
+the row, or press `Space` / `Enter`. `Ctrl`+click toggles one row in and out of the
+selection, `Shift`+click selects the range from the anchor to the clicked row and
+`Ctrl+Shift`+click adds that range to the selection. With several rows selected, the
+context menu's toggle applies to all of them ("Hide 3 selected" / "Show 3 selected") and
+the two open-location items are greyed out; right-clicking a row outside the selection
+selects just that row first.
 
 ### Keyboard
 
 | Key | Action |
 |---|---|
-| `Up` / `Down` | move the selection by one entry |
+| `Up` / `Down` | move the focus by one entry; a plain move selects only that row |
 | `Home` / `End` | first / last entry |
-| `PgUp` / `PgDn` | one screen up or down; the selection moves with it |
-| `Space` / `Enter` | hide or unhide the selected entry |
-| `Apps`, `Shift+F10` | context menu for whatever has focus |
+| `PgUp` / `PgDn` | one screen up or down; the focus moves with it |
+| `Shift` + those keys | extend the selection from the anchor row to the focus |
+| `Ctrl` + those keys | move the focus without changing the selection |
+| `Ctrl+Space` | add the focused row to the selection, or remove it |
+| `Ctrl+A` | select every row currently listed (after a search: the matches) |
+| `Space` / `Enter` | hide every selected row — or restore them all when they are hidden |
+| `Apps`, `Shift+F10` | context menu for whatever has focus (same selection-aware menu) |
 | `Ctrl+F` | jump to the search box |
 | `Tab` / `Shift+Tab` | move between the search box, the list and the toolbar |
-| `Esc` | in the search box: clear the selection, then the text, then leave; otherwise close the About dialog |
+| `Esc` | in the list: clear the selection and leave multi-selection; in the search box: clear the selection, then the text, then leave; otherwise close the About dialog |
 
 ### The tray menu
 

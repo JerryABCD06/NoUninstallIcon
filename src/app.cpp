@@ -299,7 +299,7 @@ void App::HandleRestoreAll()
     ShowToast(i18n::Tf(L"toast.unhidden", {std::to_wstring(restored)}), false);
 }
 
-void App::HandleHideGroup(bool hide)
+void App::HandleToggleMany(const std::vector<int>& itemIndices, bool hide)
 {
     StateLock stateGuard;  // serialise with the other process
     if (!stateGuard.held())
@@ -323,10 +323,9 @@ void App::HandleHideGroup(bool hide)
         // touched, so a crash in the middle of a batch cannot orphan a shortcut
         // that this tool has no record of.
         bool recordedAny = false;
-        for (int index : model_.rows)
+        for (int index : itemIndices)
         {
             ShortcutItem& item = model_.items[index];
-            if (!item.isUninstall) continue;
             if (hide == (item.managed && item.desiredHidden)) continue;
             if (store_.Find(item.key)) continue;
             StoredRecord& record = store_.Ensure(item.key);
@@ -351,10 +350,9 @@ void App::HandleHideGroup(bool hide)
 
     // Act on what the list is showing: the header count is the filtered count,
     // so the button must not reach entries the user cannot see.
-    for (int index : model_.rows)
+    for (int index : itemIndices)
     {
         ShortcutItem& item = model_.items[index];
-        if (!item.isUninstall) continue;
         if (hide == (item.managed && item.desiredHidden)) continue;
         if (hide)
         {
@@ -444,6 +442,16 @@ void App::HandleHideGroup(bool hide)
         last_.valid = false;
     window_.ModelChanged();
     ShowToast(i18n::Tf(hide ? L"toast.hidden" : L"toast.unhidden", {std::to_wstring(changed)}), changed > 0);
+}
+
+void App::HandleHideGroup(bool hide)
+{
+    // The group action is a bulk toggle over every uninstall row on screen; the
+    // multi-selection's Space/Enter batch goes through the same HandleToggleMany.
+    std::vector<int> indices;
+    for (int index : model_.rows)
+        if (model_.items[index].isUninstall) indices.push_back(index);
+    HandleToggleMany(indices, hide);
 }
 
 void App::HandleAutostart(AutostartMode mode)
@@ -549,6 +557,9 @@ int App::ApplyDesired(bool notify, int* failed)
 int App::RunGui(int showCommand)
 {
     window_.callbacks.toggleItem = [this](int index, bool hidden) { HandleToggle(index, hidden); };
+    window_.callbacks.toggleItems = [this](const std::vector<int>& indices, bool hidden) {
+        HandleToggleMany(indices, hidden);
+    };
     window_.callbacks.rescan = [this]() { HandleRescan(); };
     window_.callbacks.restoreAll = [this]() { HandleRestoreAll(); };
     window_.callbacks.hideUninstallGroup = [this](bool hide) { HandleHideGroup(hide); };

@@ -110,3 +110,6 @@ autostart.portable_note=Portabler Modus: legt eine Anmeldeaufgabe außerhalb die
 toast.watchOn=Überwachung läuft: von Installationen zurückgesetzte Symbole werden sofort wieder ausgeblendet.
 toast.onceOn=Blendet bei jeder Anmeldung einmal aus und beendet sich danach.
 autostart.silent=Überwachen (ohne Symbol)
+menu.hideSelected={0} ausgewählte ausblenden
+menu.showSelected={0} ausgewählte einblenden
+status.selected={0} ausgewählt

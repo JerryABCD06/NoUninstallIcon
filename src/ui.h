@@ -10,6 +10,8 @@
 struct UiCallbacks
 {
     std::function<void(int itemIndex, bool hidden)> toggleItem;
+    // The same for a set of items as one transaction (multi-selection, Space).
+    std::function<void(const std::vector<int>& itemIndices, bool hidden)> toggleItems;
     std::function<void()> rescan;
     std::function<void(AutostartMode)> autostartChanged;
     std::function<void(const std::wstring&)> languageChanged;
@@ -115,7 +117,7 @@ private:
     void OnPaint();
     void OnDpiChanged(WPARAM wparam, LPARAM lparam);
     void OnMouseMove(int x, int y);
-    void OnLeftDown(int x, int y);
+    void OnLeftDown(int x, int y, WPARAM keys);
     void OnLeftUp(int x, int y);
     void OnRightClick(int x, int y);
     void OnMouseWheel(int delta);
@@ -140,7 +142,7 @@ private:
     static float PinnedHeaderHeightAt(const std::vector<Entry>& entries, float listTop, float scroll);
     int HeaderGroupAtPoint(float y, D2D1_RECT_F* headerRect) const;
     bool AllUninstallHidden() const;
-    void DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowIndex, bool focused);
+    void DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowIndex, bool selected);
     void DrawFooter(const Layout& layout);
     void DrawToast(const Layout& layout);
     void DrawScrollbar(const Layout& layout);
@@ -160,7 +162,7 @@ private:
     void SetFocusTarget(FocusTarget target, bool adoptFirstRow = false);
     void CycleFocus(bool backwards);
     void HandleSearchKey(WPARAM key, bool ctrl, bool shift);
-    void HandleListKey(WPARAM key);
+    void HandleListKey(WPARAM key, bool shift, bool ctrl);
     void CycleAutostart(int delta);
     void CycleLanguage(int delta);
     void ApplyLanguage(const std::wstring& code);
@@ -197,6 +199,25 @@ private:
     // The single place that flips one row from the mouse or the keyboard:
     // checkbox click, double click, Space and Enter all mean the same thing.
     void ToggleRow(int row);
+
+    // Multi-selection. The set is kept by shortcut key, never by row index: a
+    // rescan or a search reorders the rows. anchorKey_ is the fixed end of a
+    // Shift range. focusRow_ is the focus and may sit outside the selection
+    // (Ctrl+arrow, Ctrl+Space).
+    std::wstring RowKey(int row) const;
+    int RowForKey(const std::wstring& key) const;
+    bool IsSelectedRow(int row) const;
+    void SelectOnlyRow(int row);
+    void ExtendSelectionTo(int row);
+    void AddSelectionRangeTo(int row);
+    void ToggleSelectionOfRow(int row);
+    void SelectAllRows();
+    void ClearSelectionState();
+    void SyncSelection();
+    // Space / Enter: hide every selected row, or restore it when they are all
+    // hidden already. One transaction (see App::HandleToggleMany).
+    void ToggleSelectedState();
+
     void ShowLanguageMenu();
     void ShowAutostartMenu();
     void ShowContextMenu(int rowIndex, bool fromKeyboard = false);
@@ -219,6 +240,8 @@ private:
     int hotRow_ = -1;
     int hotControl_ = 0;
     int focusRow_ = -1;
+    std::set<std::wstring> selectedKeys_;  // the selection, by shortcut key
+    std::wstring anchorKey_;               // fixed end of a Shift range
     bool searchFocused_ = false;
     bool trackingMouse_ = false;
     bool draggingThumb_ = false;

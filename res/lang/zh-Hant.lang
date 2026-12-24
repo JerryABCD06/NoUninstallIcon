@@ -105,3 +105,6 @@ autostart.portable_note=可攜模式：啟用後會在可攜目錄之外建立�
 toast.watchOn=已開始監視：被安裝等程式恢復顯示的圖示會立即再次隱藏。
 toast.onceOn=將會在每次登入時自動執行一次隱藏，完成後結束。
 autostart.silent=持續監視（無托盤）
+menu.hideSelected=隱藏所選的 {0} 項
+menu.showSelected=顯示所選的 {0} 項
+status.selected=已選 {0} 項

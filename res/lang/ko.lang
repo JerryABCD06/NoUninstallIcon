@@ -110,3 +110,6 @@ autostart.portable_note=포터블 모드: 이 폴더 밖에 로그인 작업을 
 toast.watchOn=감시 중: 설치 프로그램이 되살린 아이콘을 즉시 다시 숨깁니다.
 toast.onceOn=로그인할 때마다 한 번 숨기고 종료합니다.
 autostart.silent=감시(트레이 아이콘 없음)
+menu.hideSelected=선택한 {0}개 숨기기
+menu.showSelected=선택한 {0}개 표시
+status.selected={0}개 선택됨

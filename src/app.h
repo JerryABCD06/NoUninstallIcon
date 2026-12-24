@@ -41,6 +41,9 @@ private:
     void FinishScan();
     void MergeRecords();
     void HandleToggle(int itemIndex, bool hidden, bool undoable = true);
+    // One transaction over a set of items: one save, one toast, one undo entry.
+    // The uninstall-group button and the multi-selection use it.
+    void HandleToggleMany(const std::vector<int>& itemIndices, bool hide);
     void HandleRestoreAll();
     void HandleHideGroup(bool hide);
     void HandleAutostart(AutostartMode mode);

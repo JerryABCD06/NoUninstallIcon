@@ -110,3 +110,6 @@ autostart.portable_note=Modalità portatile: crea un'attività di accesso fuori 
 toast.watchOn=Controllo attivo: le icone ripristinate da un'installazione vengono nascoste subito.
 toast.onceOn=Nasconde una volta a ogni accesso, poi si chiude.
 autostart.silent=Controlla (senza icona)
+menu.hideSelected=Nascondi {0} selezionati
+menu.showSelected=Mostra {0} selezionati
+status.selected={0} selezionati

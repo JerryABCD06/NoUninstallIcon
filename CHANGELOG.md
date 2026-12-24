@@ -6,6 +6,23 @@ Notable changes, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Multi-selection in the list.** `Ctrl`+click toggles a row in or out of the selection,
+  `Shift`+click selects the range from the anchor to the clicked row and
+  `Ctrl+Shift`+click adds that range. With the keyboard: `Shift` + arrows / `PgUp` /
+  `PgDn` / `Home` / `End` extends from the anchor; `Ctrl` + those keys only moves the
+  focus; `Ctrl+Space` toggles the focused row; `Ctrl+A` selects every listed row (after a
+  search: the matches); `Esc` clears the selection and leaves multi-selection.
+  `Space` / `Enter` now act on the whole selection — all hidden → restore, otherwise
+  hide (mixed → hide) — as one transaction: one toast, one undo step (the same
+  `HandleToggleMany` the uninstall-group button uses). With several rows selected the
+  context menu reads *Hide N selected* / *Show N selected* and greys out the two
+  open-location items; right-clicking a row outside the selection selects only that row
+  first. The selection is kept by shortcut key, so a rescan or a search reorder cannot
+  point it at another row, and a filter drops what it no longer shows. The footer says
+  "N selected" while more than one row is selected.
+
 ### Changed
 
 - **Clicking a row selects it; it no longer toggles.** The checkbox is the toggle now

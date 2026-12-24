@@ -52,6 +52,7 @@ constexpr int kIconWorkers = 3;
 // them; the same call succeeds on a second try.
 constexpr int kIconRetries = 3;
 
+
 constexpr wchar_t kAuthorUrl[] = L"https://github.com/JerryABCD06/";
 constexpr wchar_t kAuthorDisplay[] = L"github.com/JerryABCD06";
 
@@ -168,7 +169,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
         return 0;
     case WM_LBUTTONDOWN:
         SetFocus(hwnd_);
-        OnLeftDown(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+        OnLeftDown(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), wparam);
         return 0;
     case WM_LBUTTONUP:
         OnLeftUp(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
@@ -402,6 +403,7 @@ void MainWindow::RebuildDisplay()
     if (focusRow_ >= model_->RowCount()) focusRow_ = model_->RowCount() - 1;
     // Rows appear after the scan; give the focused list something to point at.
     if (focus_ == FocusTarget::List && focusRow_ < 0 && model_->RowCount() > 0) focusRow_ = 0;
+    SyncSelection();
 }
 
 void MainWindow::ClampScroll()
@@ -716,7 +718,7 @@ void MainWindow::DrawList(const Layout& layout)
             else
             {
                 DrawRow(entry, Rect(layout.list.left, top, layout.list.right, top + entry.height), entry.value,
-                        entry.value == focusRow_);
+                        IsSelectedRow(entry.value));
             }
         }
 
@@ -882,7 +884,7 @@ int MainWindow::HeaderGroupAtPoint(float y, D2D1_RECT_F* headerRect) const
     return -1;
 }
 
-void MainWindow::DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowIndex, bool focused)
+void MainWindow::DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowIndex, bool selected)
 {
     if (!model_) return;
     (void)entry;
@@ -890,13 +892,13 @@ void MainWindow::DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowInd
     if (!item) return;
 
     bool hot = rowIndex == hotRow_;
-    if (hot)
-    {
-        painter_.FillRound(Inset(rect, 12.0f, 2.0f), 4.0f, theme_.hover);
-    }
-    else if (focused)
+    if (selected)
     {
         painter_.FillRound(Inset(rect, 12.0f, 2.0f), 4.0f, theme_.pressed);
+    }
+    else if (hot)
+    {
+        painter_.FillRound(Inset(rect, 12.0f, 2.0f), 4.0f, theme_.hover);
     }
 
     bool checked = item->managed && item->desiredHidden;
@@ -953,6 +955,10 @@ void MainWindow::DrawFooter(const Layout& layout)
     if (!model_ || model_->loading)
     {
         status = i18n::T(L"status.loading");
+    }
+    else if (selectedKeys_.size() > 1)
+    {
+        status = i18n::Tf(L"status.selected", {std::to_wstring(selectedKeys_.size())});
     }
     else if (focusRow_ >= 0 && model_->At(focusRow_))
     {
@@ -1327,10 +1333,136 @@ void MainWindow::ToggleRow(int row)
     if (callbacks.toggleItem) callbacks.toggleItem(model_->rows[row], hide);
 }
 
-void MainWindow::OnLeftDown(int x, int y)
+std::wstring MainWindow::RowKey(int row) const
+{
+    const ShortcutItem* item = model_ ? model_->At(row) : nullptr;
+    return item ? item->key : std::wstring();
+}
+
+int MainWindow::RowForKey(const std::wstring& key) const
+{
+    if (!model_ || key.empty()) return -1;
+    for (int row = 0; row < model_->RowCount(); ++row)
+    {
+        const ShortcutItem* item = model_->At(row);
+        if (item && item->key == key) return row;
+    }
+    return -1;
+}
+
+bool MainWindow::IsSelectedRow(int row) const
+{
+    const ShortcutItem* item = model_ ? model_->At(row) : nullptr;
+    return item && selectedKeys_.count(item->key) != 0;
+}
+
+void MainWindow::SelectOnlyRow(int row)
+{
+    selectedKeys_.clear();
+    anchorKey_.clear();
+    const std::wstring key = RowKey(row);
+    if (!key.empty())
+    {
+        selectedKeys_.insert(key);
+        anchorKey_ = key;
+    }
+}
+
+void MainWindow::ExtendSelectionTo(int row)
+{
+    int anchorRow = RowForKey(anchorKey_);
+    if (anchorRow < 0)
+    {
+        // No anchor any more (Esc, or the filtered-out row): the range starts here.
+        anchorRow = row;
+        anchorKey_ = RowKey(row);
+    }
+    const int first = std::min(anchorRow, row);
+    const int last = std::max(anchorRow, row);
+    selectedKeys_.clear();
+    for (int r = first; r <= last; ++r) selectedKeys_.insert(RowKey(r));
+}
+
+void MainWindow::AddSelectionRangeTo(int row)
+{
+    int anchorRow = RowForKey(anchorKey_);
+    if (anchorRow < 0)
+    {
+        anchorRow = row;
+        anchorKey_ = RowKey(row);
+    }
+    const int first = std::min(anchorRow, row);
+    const int last = std::max(anchorRow, row);
+    for (int r = first; r <= last; ++r) selectedKeys_.insert(RowKey(r));
+}
+
+void MainWindow::ToggleSelectionOfRow(int row)
+{
+    const std::wstring key = RowKey(row);
+    if (key.empty()) return;
+    if (!selectedKeys_.erase(key)) selectedKeys_.insert(key);
+    anchorKey_ = key;  // the anchor follows the last Ctrl gesture
+}
+
+void MainWindow::SelectAllRows()
+{
+    selectedKeys_.clear();
+    if (!model_) return;
+    for (int row = 0; row < model_->RowCount(); ++row) selectedKeys_.insert(RowKey(row));
+    if (anchorKey_.empty() && focusRow_ >= 0) anchorKey_ = RowKey(focusRow_);
+}
+
+void MainWindow::ClearSelectionState()
+{
+    selectedKeys_.clear();
+    anchorKey_.clear();
+}
+
+void MainWindow::SyncSelection()
+{
+    // Called after every rebuild: a rescan or a search filter may have removed
+    // rows, and a key that is gone must not come back to life if it reappears.
+    std::set<std::wstring> alive;
+    if (model_)
+        for (int row = 0; row < model_->RowCount(); ++row) alive.insert(RowKey(row));
+    for (auto it = selectedKeys_.begin(); it != selectedKeys_.end();)
+        it = alive.count(*it) ? std::next(it) : selectedKeys_.erase(it);
+    if (!anchorKey_.empty() && alive.count(anchorKey_) == 0) anchorKey_.clear();
+}
+
+void MainWindow::ToggleSelectedState()
+{
+    if (!model_) return;
+    std::vector<int> itemIndices;
+    bool allHidden = true;
+    for (int row = 0; row < model_->RowCount(); ++row)
+    {
+        const ShortcutItem* item = model_->At(row);
+        if (!item || selectedKeys_.count(item->key) == 0) continue;
+        itemIndices.push_back(model_->rows[row]);
+        if (!(item->managed && item->desiredHidden)) allHidden = false;
+    }
+    if (itemIndices.empty())
+    {
+        // Nothing is selected: the focused row is the one being acted on.
+        if (focusRow_ >= 0) ToggleRow(focusRow_);
+        return;
+    }
+    const bool hide = !allHidden;  // all hidden -> restore; mixed -> hide
+    if (itemIndices.size() == 1)
+    {
+        if (callbacks.toggleItem) callbacks.toggleItem(itemIndices[0], hide);
+        return;
+    }
+    if (callbacks.toggleItems) callbacks.toggleItems(itemIndices, hide);
+}
+
+void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
 {
     float fx = static_cast<float>(x) / scale_;
     float fy = static_cast<float>(y) / scale_;
+    const bool shift = (keys & MK_SHIFT) != 0;
+    const bool ctrl = (keys & MK_CONTROL) != 0;
     Layout layout = ComputeLayout();
     focusRingVisible_ = false;
 
@@ -1449,8 +1581,10 @@ void MainWindow::OnLeftDown(int x, int y)
 
     if (headerGroup >= 0)
     {
-        // A header is not a row: nothing behind it is focused or toggled.
+        // A header is not a row: nothing behind it is focused or toggled, and the
+        // selection is dropped like a click on empty space.
         focusRow_ = -1;
+        ClearSelectionState();
         Invalidate();
         return;
     }
@@ -1464,15 +1598,32 @@ void MainWindow::OnLeftDown(int x, int y)
         // changed before the press finished.
         focusRow_ = row;
         SetFocusTarget(FocusTarget::List);
-        // A click selects the row. Only the checkbox throws the switch here; the
-        // rest of the row is safe to click, which is also what multi-selection
-        // will build on. (Double click toggles too; see WM_LBUTTONDBLCLK.)
-        if (PointOnCheckbox(row, fx, fy)) ToggleRow(row);
+        if (PointOnCheckbox(row, fx, fy))
+        {
+            // The checkbox throws the switch for this one row; it also makes the
+            // row the selection, as a plain click would.
+            SelectOnlyRow(row);
+            ToggleRow(row);
+        }
+        else if (shift)
+        {
+            if (ctrl) AddSelectionRangeTo(row);  // Ctrl+Shift+click adds the range
+            else ExtendSelectionTo(row);
+        }
+        else if (ctrl)
+        {
+            ToggleSelectionOfRow(row);
+        }
+        else
+        {
+            SelectOnlyRow(row);
+        }
         Invalidate();
         return;
     }
 
     focusRow_ = -1;
+    ClearSelectionState();
     Invalidate();
 }
 
@@ -1593,7 +1744,7 @@ void MainWindow::OnKeyDown(WPARAM key)
         HandleSearchKey(key, ctrl, shift);
         return;
     case FocusTarget::List:
-        HandleListKey(key);
+        HandleListKey(key, shift, ctrl);
         return;
     case FocusTarget::Rescan:
         if ((key == VK_RETURN || key == VK_SPACE) && callbacks.rescan) callbacks.rescan();
@@ -1730,42 +1881,91 @@ void MainWindow::HandleSearchKey(WPARAM key, bool ctrl, bool shift)
     }
 }
 
-void MainWindow::HandleListKey(WPARAM key)
+void MainWindow::HandleListKey(WPARAM key, bool shift, bool ctrl)
 {
     const int rows = model_ ? model_->RowCount() : 0;
     if (rows <= 0) return;
 
+    // Applies the focus change the movement keys just made: Shift extends the
+    // range from the anchor, a plain move collapses to one row, Ctrl only moved
+    // the focus and leaves the selection alone.
+    const auto applyFocusMove = [this, shift, ctrl](int previousRow) {
+        if (shift)
+        {
+            int anchorRow = RowForKey(anchorKey_);
+            if (anchorRow < 0)
+            {
+                // No anchor (first Shift after Esc, or after Tab into the list):
+                // the range starts at the row focus was on before this move.
+                anchorRow = previousRow >= 0 ? previousRow : focusRow_;
+                anchorKey_ = RowKey(anchorRow);
+            }
+            selectedKeys_.clear();
+            for (int r = std::min(anchorRow, focusRow_); r <= std::max(anchorRow, focusRow_); ++r)
+                selectedKeys_.insert(RowKey(r));
+        }
+        else if (!ctrl)
+        {
+            SelectOnlyRow(focusRow_);
+        }
+        Invalidate();
+        AnnounceFocus();
+    };
+
+    if (key == VK_ESCAPE)
+    {
+        // Leave the multi-selection entirely: nothing selected, no focused row.
+        ClearSelectionState();
+        focusRow_ = -1;
+        Invalidate();
+        return;
+    }
+    if (ctrl && key == 'A')
+    {
+        SelectAllRows();
+        Invalidate();
+        return;
+    }
+    if (ctrl && key == VK_SPACE)
+    {
+        // Toggle one row's membership of the selection (the keyboard Ctrl+click).
+        if (focusRow_ >= 0)
+        {
+            ToggleSelectionOfRow(focusRow_);
+            Invalidate();
+            AnnounceFocus();
+        }
+        return;
+    }
+
+    const int previousRow = focusRow_;
     switch (key)
     {
     case VK_DOWN:
         focusRow_ = std::min(focusRow_ + 1, rows - 1);
         if (focusRow_ < 0) focusRow_ = 0;
         EnsureVisible(focusRow_);
-        Invalidate();
-        AnnounceFocus();
+        applyFocusMove(previousRow);
         return;
     case VK_UP:
         if (focusRow_ <= 0)
-            SetFocusTarget(FocusTarget::Search);
-        else
         {
-            focusRow_ = focusRow_ - 1;
-            EnsureVisible(focusRow_);
-            Invalidate();
-            AnnounceFocus();
+            if (!shift) SetFocusTarget(FocusTarget::Search);
+            return;
         }
+        focusRow_ = focusRow_ - 1;
+        EnsureVisible(focusRow_);
+        applyFocusMove(previousRow);
         return;
     case VK_HOME:
         focusRow_ = 0;
         EnsureVisible(focusRow_);
-        Invalidate();
-        AnnounceFocus();
+        applyFocusMove(previousRow);
         return;
     case VK_END:
         focusRow_ = rows - 1;
         EnsureVisible(focusRow_);
-        Invalidate();
-        AnnounceFocus();
+        applyFocusMove(previousRow);
         return;
     case VK_NEXT:
     case VK_PRIOR:
@@ -1811,15 +2011,14 @@ void MainWindow::HandleListKey(WPARAM key)
         focusRow_ = target;
         ClampScroll();
         EnsureVisible(focusRow_);  // edges and the pinned header still win
-        Invalidate();
-        AnnounceFocus();
+        applyFocusMove(previousRow);
         return;
     }
     case VK_SPACE:
     case VK_RETURN:
         // Enter throws the same switch as Space and the checkbox. Opening the
         // location moved to the context menu when double click let go of it.
-        ToggleRow(focusRow_);
+        ToggleSelectedState();
         return;
     default:
         return;
@@ -1848,6 +2047,7 @@ void MainWindow::SetFocusTarget(FocusTarget target, bool adoptFirstRow)
     if (adoptFirstRow && target == FocusTarget::List && model_ && model_->RowCount() > 0 && focusRow_ < 0)
     {
         focusRow_ = 0;
+        SelectOnlyRow(focusRow_);  // tabbing in selects the row, as it always did
         EnsureVisible(focusRow_);
     }
     Invalidate();
@@ -2531,7 +2731,22 @@ void MainWindow::ShowContextMenu(int rowIndex, bool fromKeyboard)
     focusRow_ = rowIndex;
     SetFocusTarget(FocusTarget::List);
 
-    const bool willHide = !(item->managed && item->desiredHidden);
+    // A right click (or the menu key) on a row outside the selection makes that
+    // row the only selected one first. On a selected row the selection stays and
+    // the menu acts on all of it.
+    if (!IsSelectedRow(rowIndex)) SelectOnlyRow(rowIndex);
+
+    std::vector<std::wstring> selection;  // keys, in row order
+    bool allHidden = true;
+    for (int row = 0; row < model_->RowCount(); ++row)
+    {
+        const ShortcutItem* candidate = model_->At(row);
+        if (!candidate || selectedKeys_.count(candidate->key) == 0) continue;
+        selection.push_back(candidate->key);
+        if (!(candidate->managed && candidate->desiredHidden)) allHidden = false;
+    }
+    const bool multi = selection.size() > 1;
+    const bool willHide = multi ? !allHidden : !(item->managed && item->desiredHidden);
     const bool hasTarget = !item->target.empty();
     // The list can be rebuilt while the menu is open, because a scan may finish
     // and replace model items and rows; remember the shortcut, not a pointer.
@@ -2539,12 +2754,22 @@ void MainWindow::ShowContextMenu(int rowIndex, bool fromKeyboard)
     const std::wstring target = item->target;
 
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, 1301, willHide ? i18n::T(L"menu.hide") : i18n::T(L"menu.show"));
+    if (multi)
+    {
+        const std::wstring label = i18n::Tf(willHide ? L"menu.hideSelected" : L"menu.showSelected",
+                                            {std::to_wstring(selection.size())});
+        AppendMenuW(menu, MF_STRING, 1301, label.c_str());
+    }
+    else
+    {
+        AppendMenuW(menu, MF_STRING, 1301, willHide ? i18n::T(L"menu.hide") : i18n::T(L"menu.show"));
+    }
     // The primary command is the menu default, which renders bold.
     SetMenuDefaultItem(menu, 1301, FALSE);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, 1302, i18n::T(L"menu.open_shortcut"));
-    AppendMenuW(menu, MF_STRING | (hasTarget ? 0 : MF_GRAYED), 1303, i18n::T(L"menu.open_target"));
+    // Opening one location for N selected rows would be noise: greyed out.
+    AppendMenuW(menu, MF_STRING | (multi ? MF_GRAYED : 0), 1302, i18n::T(L"menu.open_shortcut"));
+    AppendMenuW(menu, MF_STRING | ((!multi && hasTarget) ? 0 : MF_GRAYED), 1303, i18n::T(L"menu.open_target"));
 
     POINT point{};
     if (fromKeyboard)
@@ -2577,6 +2802,25 @@ void MainWindow::ShowContextMenu(int rowIndex, bool fromKeyboard)
     case 1302:
     case 1303:
     {
+        if (command == 1301 && multi)
+        {
+            // Bulk toggle over the selection captured when the menu opened. Look
+            // each key up again: the model may have been rebuilt meanwhile.
+            std::vector<int> itemIndices;
+            for (const std::wstring& wanted : selection)
+            {
+                for (int i = 0; i < static_cast<int>(model_->items.size()); ++i)
+                {
+                    if (model_->items[i].key == wanted)
+                    {
+                        itemIndices.push_back(i);
+                        break;
+                    }
+                }
+            }
+            if (!itemIndices.empty() && callbacks.toggleItems) callbacks.toggleItems(itemIndices, willHide);
+            break;
+        }
         // Find the shortcut again: the model may have been rebuilt meanwhile.
         int itemIndex = -1;
         for (int i = 0; i < static_cast<int>(model_->items.size()); ++i)

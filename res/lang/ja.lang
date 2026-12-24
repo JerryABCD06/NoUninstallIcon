@@ -105,3 +105,6 @@ autostart.portable_note=ポータブル モード: このフォルダ外にサ�
 toast.watchOn=監視中: インストールなどで復活したアイコンはすぐに再び非表示になります。
 toast.onceOn=サインインのたびに 1 回だけ非表示にして終了します。
 autostart.silent=監視（トレイ アイコンなし）
+menu.hideSelected=選択した {0} 件を隠す
+menu.showSelected=選択した {0} 件を表示
+status.selected={0} 件選択中

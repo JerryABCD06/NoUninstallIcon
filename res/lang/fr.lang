@@ -110,3 +110,6 @@ autostart.portable_note=Mode portable : crée une tâche d'ouverture de session
 toast.watchOn=Surveillance active : les icônes rétablies par une installation sont masquées aussitôt.
 toast.onceOn=Masque une fois à chaque ouverture de session, puis se ferme.
 autostart.silent=Surveiller (sans icône)
+menu.hideSelected=Masquer {0} sélectionnés
+menu.showSelected=Afficher {0} sélectionnés
+status.selected={0} sélectionnés
