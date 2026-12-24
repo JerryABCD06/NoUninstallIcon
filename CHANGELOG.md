@@ -8,6 +8,13 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **The tray menu follows a light/dark switch made after logon.** The watcher is a
+  long-running process; `SetPreferredAppMode(AllowDark)` did not pick up a later system
+  theme change, so its menu stayed in the theme it had when it started. `ApplyNativeDarkMode`
+  now passes `ForceDark`/`ForceLight` — the mode computed from `AppsUseLightTheme`, the same
+  value the window uses — and the already-running watcher follows: measured 249 → 44 → 249
+  over light, dark, light, with the window's own context menu doing the same (232 → 59 → 232).
+
 - **The tray icon shows its hover text again.** `NOTIFYICON_VERSION_4` suppresses the
   standard tooltip unless `NIF_SHOWTIP` is set in the `NIM_SETVERSION` call, and it was
   not: the tooltip string had been filled in since the beginning, but the shell never

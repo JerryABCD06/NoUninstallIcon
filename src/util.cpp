@@ -331,10 +331,12 @@ void ApplyNativeDarkMode(HWND window, bool dark)
     // window unthemed, exactly as it was before this existed.
     if (!api.allowDarkModeForWindow) return;
 
-    // 1 is AllowDark: the theme engine keeps following the user's choice, which
-    // is the same registry value this program reads. Forcing a mode here would
-    // let the menus disagree with the window when the app mode differs.
-    if (api.setPreferredAppMode) api.setPreferredAppMode(1);
+    // Force the mode this program already computed from the same registry value
+    // (AppsUseLightTheme). AllowDark (1) was tried first: a watcher running since
+    // logon kept a light tray menu after the system went dark, even though the
+    // mode was re-applied before every menu. ForceDark (2) / ForceLight (3) at
+    // that same point makes the already-running process follow, measured.
+    if (api.setPreferredAppMode) api.setPreferredAppMode(dark ? 2 : 3);
     api.allowDarkModeForWindow(window, dark);
 
     // Light mode passes null, which removes the theme association instead of

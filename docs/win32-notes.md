@@ -34,7 +34,7 @@ points that the shell itself uses:
 
 | Entry point | How it is reached | What it does |
 |---|---|---|
-| `SetPreferredAppMode(AllowDark)` | ordinal **135** | tells the theme engine this process follows the system app mode |
+| `SetPreferredAppMode(ForceDark \| ForceLight)` | ordinal **135** | forces the theme engine to the mode this program computed from `AppsUseLightTheme` |
 | `AllowDarkModeForWindow(hwnd, dark)` | ordinal **133** | opts one window in |
 | `FlushMenuThemes()` | ordinal **136** | drops the cached menu theme so the next menu is drawn in the new mode |
 | `SetWindowTheme(hwnd, L"DarkMode_Explorer", nullptr)` | documented function, undocumented theme name | switches that window's theme |
@@ -57,11 +57,20 @@ One thing is checked before the uxtheme exports are resolved, and one is deliber
 
 The window applies this from `ApplyTheme()`, which already runs on `WM_SETTINGCHANGE`, so
 flipping the system theme at run time also changes the menus. The watcher calls it from
-`tray::ShowMenu` because it has no window of its own that would run a theme pass.
+`tray::ShowMenu` because it has no window of its own that would run a theme pass — and it
+re-reads the registry there every time.
 
-`AllowDark` rather than `ForceDark` is deliberate: the program's palette comes from the
-same `AppsUseLightTheme` value, so letting the theme engine read it too keeps the menus
-and the window from disagreeing.
+**`ForceDark`/`ForceLight`, not `AllowDark`.** The first version used `AllowDark`, on the
+reasoning that the theme engine would follow the same `AppsUseLightTheme` the window reads.
+That works for a process that starts after the theme changes, but a watcher that has been
+running since sign-in kept a light tray menu after Windows was switched to dark: the mode
+was re-applied before every menu and the theme engine still drew it light (measured: menu
+centre 249,249,249 before and after the switch, while the same calls in a fresh probe
+process followed). `ForceDark`/`ForceLight` at the same point made the already-running
+process follow — 249 → 44 → 249 over light, dark, light — and the window's own context
+menu did too (232 → 59 → 232). During the investigation `AllowDarkModeForWindow` also
+returned false (failure) once right after the switch; `Force` does not depend on that
+call succeeding first.
 
 ## Hit testing, since there are no child windows
 
