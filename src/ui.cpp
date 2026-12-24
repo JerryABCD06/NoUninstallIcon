@@ -45,6 +45,11 @@ constexpr size_t kMaxClipboardLength = 4096;
 // meant every icon behind such a shortcut waited with it.
 constexpr int kIconWorkers = 3;
 
+// Retries for a path whose icon extraction came back empty. Several workers
+// calling SHGetFileInfo for the first time together was seen to fail for some of
+// them; the same call succeeds on a second try.
+constexpr int kIconRetries = 3;
+
 constexpr wchar_t kAuthorUrl[] = L"https://github.com/JerryABCD06/";
 constexpr wchar_t kAuthorDisplay[] = L"github.com/JerryABCD06";
 
@@ -1136,8 +1141,10 @@ void MainWindow::IconWorkerMain()
         }
 
         SHFILEINFOW info{};
-        if (wic && SHGetFileInfoW(path.c_str(), 0, &info, sizeof(info), SHGFI_ICON | SHGFI_LARGEICON) &&
-            info.hIcon)
+        const BOOL gotIcon =
+            wic && SHGetFileInfoW(path.c_str(), 0, &info, sizeof(info), SHGFI_ICON | SHGFI_LARGEICON) && info.hIcon;
+        bool delivered = false;
+        if (gotIcon)
         {
             ComPtr<IWICBitmap> source;
             if (SUCCEEDED(wic->CreateBitmapFromHICON(info.hIcon, source.GetAddressOf())))
@@ -1154,10 +1161,22 @@ void MainWindow::IconWorkerMain()
                     {
                         std::lock_guard<std::mutex> guard(iconMutex_);
                         iconReady_.emplace_back(path, std::move(converted));
+                        iconFailed_.erase(path);
+                        delivered = true;
                     }
                 }
             }
             DestroyIcon(info.hIcon);
+        }
+
+        if (!delivered)
+        {
+            // SHGetFileInfo occasionally returns no icon — seen when several
+            // workers make their first call together (the 2nd and 3rd of the
+            // first batch). Without a retry iconRequested_ would keep the path
+            // out of the queue for good and the icon would be blank forever.
+            std::lock_guard<std::mutex> guard(iconMutex_);
+            if (++iconFailed_[path] <= kIconRetries) iconQueue_.push_front(path);
         }
 
         if (hwnd_) PostMessageW(hwnd_, WM_APP_ICON_READY, 0, 0);

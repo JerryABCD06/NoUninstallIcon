@@ -166,6 +166,13 @@ Two things keep a fast scroll from leaving the visible rows without icons:
   two keep going: in a test that made one icon sleep 8 s, the 1-worker build completed the
   bottom-visible icons only after the sleep, the 3-worker build completed them ~0.5 s in.
 
+  The pool brought a failure of its own: when several workers make their first
+  `SHGetFileInfo` call together, some of them come back with no icon (`GetLastError` 0) —
+  on the real Start menu, always the 2nd and 3rd of the first batch (with one worker there
+  were none). A path that failed stayed in `iconRequested_` forever, so the icon stayed
+  blank. Now a failure goes back to the front of the queue and is retried up to
+  `kIconRetries` times; the first retry succeeds.
+
 The cache is keyed by shortcut path and lives for the process. The workers are started
 when the window is created and joined in `WM_DESTROY`; leaving them running past
 destruction would post to a dead HWND.

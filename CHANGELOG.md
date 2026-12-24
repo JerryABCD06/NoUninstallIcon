@@ -17,6 +17,10 @@ Notable changes, newest first. The format follows
   was made to sleep 8 s, the 1-worker build completed the bottom-visible icons only after
   the sleep (they finished 0–31 ms after it); the 3-worker build completed them about 0.5 s
   after the slow icon started.
+  A side effect of the pool: when several workers make their first `SHGetFileInfo` call
+  together, some return no icon (deterministically the 2nd and 3rd item of the first batch
+  here), and a failed path was never tried again — the icon stayed blank. Failures are now
+  retried (up to 3 times); the first retry succeeds.
 
 - **The tray menu follows a light/dark switch made after logon.** The watcher is a
   long-running process; `SetPreferredAppMode(AllowDark)` did not pick up a later system

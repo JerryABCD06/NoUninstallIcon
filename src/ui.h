@@ -248,6 +248,7 @@ private:
     std::condition_variable iconCv_;
     std::deque<std::wstring> iconQueue_;
     std::set<std::wstring> iconRequested_;
+    std::map<std::wstring, int> iconFailed_;  // guarded by iconMutex_
     std::vector<std::pair<std::wstring, ComPtr<IWICBitmap>>> iconReady_;
     // UI thread only: the not-yet-ready paths this frame asked for, in screen order.
     std::vector<std::wstring> iconWanted_;
