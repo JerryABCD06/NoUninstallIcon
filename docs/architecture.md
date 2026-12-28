@@ -130,6 +130,7 @@ could not be written.
 | `Local\NoUninstallIcon.MainWindow` | mutex | one window |
 | `Local\NoUninstallIcon.Background` | mutex | one watcher |
 | `Local\NoUninstallIcon.StateFile` | mutex | the state transaction |
+| `Local\NoUninstallIcon.Elevating` | mutex | one elevation request in flight |
 
 The broadcast carries the **mode only**. The records are too large to send and are read
 from disk by whoever needs them.

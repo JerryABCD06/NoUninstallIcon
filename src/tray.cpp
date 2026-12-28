@@ -99,9 +99,15 @@ void HandleClick(POINT anchor, WORD event)
         if (!gVersion4) ShowMenu(anchor);  // older shell semantics
         break;
     case WM_LBUTTONDBLCLK:
+        // Version 4 already reported the first click of a double-click as
+        // NIN_SELECT. Acting on the double-click message as well would open the
+        // window twice, and while the UAC prompt is up that means two prompts.
+        // Legacy shells (version 4 refused) still use only the double-click.
+        if (!gVersion4 && gCallbacks.openWindow) gCallbacks.openWindow();
+        break;
     case NIN_SELECT:
     case NIN_KEYSELECT:
-        if (gCallbacks.openWindow) gCallbacks.openWindow();
+        if (gVersion4 && gCallbacks.openWindow) gCallbacks.openWindow();
         break;
     default:
         break;

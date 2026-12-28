@@ -56,6 +56,17 @@ Notable changes, newest first. The format follows
   shortcut it hid and removing the sign-in task — before installing fresh. Fallback:
   the old exe's `--cleanup` hook. Paths come from Inno's `{app}`/`{uninstallexe}`.
 
+### Fixed
+
+- **A tray click no longer queues several elevation prompts.** Under the version-4
+  notification protocol a physical double-click reports the first click as `NIN_SELECT`
+  and then `WM_LBUTTONDBLCLK`; handling both called `openWindow` twice and each launched
+  its own UAC prompt before the window existed. The v4 double-click message is now
+  ignored (legacy shells still use it). In addition, a non-elevated launch holds a
+  per-session "elevation in progress" mutex across the UAC wait, so further clicks while
+  the prompt is up leave quietly instead of raising more prompts. The mutex is released
+  after an answer or when the launcher dies (`WAIT_ABANDONED` is treated as ownership).
+
 ### Known limitations
 
 - **No cross-account write lock for `machine-records.json`.** `Store::Save()` rewrites

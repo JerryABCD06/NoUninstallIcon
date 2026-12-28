@@ -205,9 +205,46 @@ int RunApplication(HINSTANCE instance, int showCommand, const Options& options)
 
     if (!IsElevated() && !skipElevation)
     {
+        // The tray, a double-click and repeated clicks can all start a launch
+        // before the elevated window exists. Only one of them may ask for UAC:
+        // hold a per-session "elevation in progress" mutex until this process
+        // has an answer. A later non-elevated launch sees it held and leaves
+        // quietly. WAIT_ABANDONED still grants ownership, covering a launcher
+        // that died while its prompt was up.
+        const std::wstring guardName =
+            std::wstring(L"Local\\NoUninstallIcon.Elevating") + TestIpcSuffix();
+        HANDLE elevationGuard = CreateMutexW(nullptr, FALSE, guardName.c_str());
+        bool guardHeld = false;
+        if (elevationGuard)
+        {
+            const DWORD wait = WaitForSingleObject(elevationGuard, 0);
+            if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED)
+            {
+                guardHeld = true;
+            }
+            else if (wait == WAIT_TIMEOUT)
+            {
+                CloseHandle(elevationGuard);
+                LogLine(L"Elevation already in progress; not asking again");
+                return 0;
+            }
+            else
+            {
+                LogLineF(L"Elevation guard wait failed (err=%lu); continuing", GetLastError());
+                CloseHandle(elevationGuard);
+                elevationGuard = nullptr;
+            }
+        }
+        else
+        {
+            LogLineF(L"Elevation guard unavailable (err=%lu); continuing", GetLastError());
+        }
+
         bool launched = RelaunchElevated(LogEnabled() ? L"--log" : nullptr);
         if (!launched)
             MessageBoxW(nullptr, i18n::T(L"error.elevation"), i18n::T(L"app.title"), MB_OK | MB_ICONWARNING);
+        if (guardHeld) ReleaseMutex(elevationGuard);
+        if (elevationGuard) CloseHandle(elevationGuard);
         return launched ? 0 : 1;
     }
 
