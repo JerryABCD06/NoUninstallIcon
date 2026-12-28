@@ -543,7 +543,6 @@ bool WriteRecordsFile(const std::wstring& path, const std::vector<StoredRecord>&
 }
 
 namespace {
-constexpr wchar_t kStateMutex[] = L"Local\\NoUninstallIcon.StateFile";
 // A byte-range lock cannot be taken twice by the same process, while the mutex is
 // recursive. Undo takes a lock and then calls the toggle path, which takes one
 // again, so nested transactions on one thread share the outermost file lock.
@@ -552,7 +551,8 @@ thread_local int gLockDepth = 0;
 
 StateLock::StateLock()
 {
-    mutex_ = CreateMutexW(nullptr, FALSE, kStateMutex);
+    const std::wstring mutexName = std::wstring(L"Local\\NoUninstallIcon.StateFile") + TestIpcSuffix();
+    mutex_ = CreateMutexW(nullptr, FALSE, mutexName.c_str());
     if (!mutex_)
     {
         LogLineF(L"state lock: cannot create (err=%lu)", GetLastError());

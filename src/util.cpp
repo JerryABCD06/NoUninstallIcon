@@ -241,6 +241,22 @@ std::wstring EffectiveUserStartMenuRoot()
     return result;
 }
 
+std::wstring TestIpcSuffix()
+{
+    wchar_t value[64]{};
+    const DWORD length = GetEnvironmentVariableW(L"NOUI_TEST_IPC_SUFFIX", value, ARRAYSIZE(value));
+    if (length == 0 || length >= ARRAYSIZE(value)) return {};
+    std::wstring suffix;
+    for (const wchar_t ch : std::wstring(value))
+    {
+        if ((ch >= L'0' && ch <= L'9') || (ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z') ||
+            ch == L'-' || ch == L'_')
+            suffix.push_back(ch);
+    }
+    if (suffix.empty()) return {};
+    return L"-" + suffix;
+}
+
 bool IsPortableMode()
 {
     GetDataDir();  // resolves the mode once

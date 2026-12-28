@@ -7,9 +7,6 @@
 
 namespace {
 
-constexpr wchar_t kSectionName[] = L"Local\\NoUninstallIcon.State";
-constexpr wchar_t kEventName[] = L"Local\\NoUninstallIcon.Changed";
-
 struct SharedState
 {
     volatile LONG version;
@@ -51,9 +48,13 @@ bool session::Init()
     }
     SECURITY_ATTRIBUTES* security = haveAttributes ? &attributes : nullptr;
 
-    // Create or open both objects; either process may be first.
+    // Create or open both objects; either process may be first. The test-only
+    // suffix keeps a fixture run from talking to a real instance in this session.
+    const std::wstring suffix = TestIpcSuffix();
+    const std::wstring sectionName = std::wstring(L"Local\\NoUninstallIcon.State") + suffix;
+    const std::wstring eventName = std::wstring(L"Local\\NoUninstallIcon.Changed") + suffix;
     gMapping = CreateFileMappingW(INVALID_HANDLE_VALUE, security, PAGE_READWRITE, 0, sizeof(SharedState),
-                                  kSectionName);
+                                  sectionName.c_str());
     if (!gMapping) return false;
 
     gState = static_cast<SharedState*>(MapViewOfFile(gMapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(SharedState)));
@@ -64,7 +65,7 @@ bool session::Init()
         return false;
     }
 
-    gChanged = CreateEventW(security, TRUE, FALSE, kEventName);
+    gChanged = CreateEventW(security, TRUE, FALSE, eventName.c_str());
     if (!gChanged)
     {
         UnmapViewOfFile(gState);

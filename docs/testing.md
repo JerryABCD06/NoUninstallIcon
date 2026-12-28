@@ -13,6 +13,8 @@ from a headless session.
 | `NOUI_LOG=1` | write `log.txt` (any value except `0`) |
 | `NOUI_KEYLOG=1` | log every key press, to find a key that never arrives |
 | `NOUI_TEST_OTHER_PROFILES` | semicolon-separated data directories standing in for other accounts' `AppData``Local``NoUninstallIcon`; with it, `--cleanup` in `NOUI_DATA_DIR`/portable mode also restores and deletes those (fake-profile tests) |
+| `NOUI_TEST_SESSION_STATE_FILE` | path to a file whose first character is `0` (locked / switched away: the session is inactive) or `1` (active); it replaces the WTS queries and is re-read on every check, for the session-gating tests. A missing or malformed file falls back to the real WTS queries |
+| `NOUI_TEST_IPC_SUFFIX` | suffix for the session-scoped IPC names (background mutex, mode state/event, state-lock mutex), so a test watcher can run beside a real instance; test values are letters, digits, `-` and `_` |
 
 `NOUI_DATA_DIR` and `NOUI_SCAN_ROOT` together are what keep a test away from real
 shortcuts. Neither is documented as a user feature; they exist so the program can be
@@ -55,6 +57,33 @@ The self-test checks two things, and reports each step:
 `RESULT: mismatch` and exit code 1 mean one of them failed; the report shows the
 `bit=`, `managed=` and `record=` values that decided it.
 
+## Session gating (locked / switched-away sessions)
+
+`tools\test-session-gate.ps1` starts watcher fixtures in temporary data and Start menu
+directories and checks the watcher's state machine:
+
+1. an inactive session skips the first apply, and file events while it stays inactive
+   do not apply;
+2. becoming active catches up once, including records added while inactive;
+3. a stop request is still handled while inactive;
+4. the real WTS query path still sees the current unlocked session as active;
+5. a malformed session-state fixture falls back to the real WTS query instead of
+   silently taking the watcher out of service.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\test-session-gate.ps1
+```
+
+The script needs `build\NoUninstallIcon.exe` and copies it into `%TEMP%` before running
+it. It does not need elevation, does not lock the desktop, and does not touch the real
+instance's IPC, task or Start menu: each fixture gets its own `NOUI_DATA_DIR`,
+`NOUI_SCAN_ROOT` and unique IPC suffix.
+
+Not covered by this script: the actual `WTS_SESSIONSTATE_LOCK` value the system returns
+while the desktop is locked, the disconnected state after a fast user switch, and
+multiple concurrent active sessions (Windows Server / RDP). Those still need a real
+lock / a second logged-on account.
+
 ## What a headless session cannot verify
 
 These need a real desktop and were verified by hand only:
@@ -75,6 +104,9 @@ These need a real desktop and were verified by hand only:
   the standard user actually starts at that user's next sign-in;
 - that such a task, run with the standard user's own token, reaches only user-scope
   records and never the all-users Start menu.
+- real locked, switched-away or multi-session WTS states. The gating state machine is
+  covered with the simulated session state; the WTS predicates themselves still need a
+  real lock and a second logged-on account.
 
 Anything that depends on these should be verified by hand before a release.
 

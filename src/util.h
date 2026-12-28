@@ -32,6 +32,10 @@ const EffectiveUserInfo& EffectiveUser();
 // The signed-in user's Start menu Programs folder: the shell's known folder
 // normally, or the session user's profile in the borrowed-shell case.
 std::wstring EffectiveUserStartMenuRoot();
+// Test hook (docs/testing.md): a suffix for this session's IPC object names so
+// a test run can coexist with a real instance. Empty unless the test variable
+// is set; when non-empty it includes the leading '-' separator.
+std::wstring TestIpcSuffix();
 // Where the all-users shortcuts' records live. ProgramData for an installed
 // copy; the same directory as GetDataDir() for a portable copy (self-contained)
 // and for the NOUI_DATA_DIR test override (so tests never touch ProgramData).

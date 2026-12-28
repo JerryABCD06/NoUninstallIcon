@@ -26,6 +26,28 @@ constexpr wchar_t kWndClass[] = L"NoUninstallIcon.Watch";
 // silently disable the watcher.
 bool SessionIsActive()
 {
+    // Test hook (docs/testing.md): NOUI_TEST_SESSION_STATE_FILE points at a file
+    // whose first character is '0' (inactive: locked / switched away) or '1'
+    // (active). Read on every call so a test can move between states while the
+    // watcher runs. A missing or malformed file falls through to the real WTS
+    // queries, so a broken fixture cannot silently disable the watcher.
+    wchar_t stateFile[MAX_PATH]{};
+    if (GetEnvironmentVariableW(L"NOUI_TEST_SESSION_STATE_FILE", stateFile, MAX_PATH) > 0)
+    {
+        HANDLE file = CreateFileW(stateFile, GENERIC_READ,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE)
+        {
+            char state = 0;
+            DWORD read = 0;
+            const bool got = ReadFile(file, &state, 1, &read, nullptr) && read == 1;
+            CloseHandle(file);
+            if (got && state == '0') return false;
+            if (got && state == '1') return true;
+        }
+    }
+
     DWORD sessionId = 0;
     if (!ProcessIdToSessionId(GetCurrentProcessId(), &sessionId)) return true;
 
@@ -135,6 +157,12 @@ bool UsesSelfContainedData()
 bool LimitedWatch()
 {
     return !IsElevated() || EffectiveUser().borrowed;
+}
+
+// Test hook: the background singleton's name, with the optional test suffix.
+std::wstring BackgroundMutexName()
+{
+    return L"Local\\NoUninstallIcon.Background" + TestIpcSuffix();
 }
 
 // True when the test hook says where the "other accounts" are.
@@ -651,7 +679,7 @@ void App::HandleAutostart(AutostartMode mode)
     if (mode == store_.Settings().autostart &&
         (mode == AutostartMode::Watch || mode == AutostartMode::Silent))
     {
-        HANDLE running = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\NoUninstallIcon.Background");
+        HANDLE running = OpenMutexW(SYNCHRONIZE, FALSE, BackgroundMutexName().c_str());
         if (running)
         {
             CloseHandle(running);
@@ -866,7 +894,7 @@ int App::RunGui(int showCommand)
         if (mode == AutostartMode::Watch || mode == AutostartMode::Silent)
         {
             bool alreadyRunning = false;
-            if (HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\NoUninstallIcon.Background"))
+            if (HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, BackgroundMutexName().c_str()))
             {
                 alreadyRunning = true;
                 CloseHandle(slot);
@@ -938,7 +966,7 @@ int App::RunGui(int showCommand)
     if (savedMode == AutostartMode::Watch || savedMode == AutostartMode::Silent)
     {
         bool alreadyRunning = false;
-        if (HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\NoUninstallIcon.Background"))
+        if (HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, BackgroundMutexName().c_str()))
         {
             alreadyRunning = true;
             CloseHandle(slot);
@@ -1247,7 +1275,7 @@ int App::RunCleanup()
     session::Publish(static_cast<int>(AutostartMode::Off));
     for (int tick = 0; tick < 40; ++tick)
     {
-        HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\NoUninstallIcon.Background");
+        HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, BackgroundMutexName().c_str());
         if (!slot) break;
         CloseHandle(slot);
         Sleep(100);
@@ -1294,7 +1322,7 @@ int App::RunWatch(bool showTray)
 {
     // Only one watcher may run; the sign-in task normally owns it.
     SetLastError(0);
-    HANDLE slot = CreateMutexW(nullptr, FALSE, L"Local\\NoUninstallIcon.Background");
+    HANDLE slot = CreateMutexW(nullptr, FALSE, BackgroundMutexName().c_str());
     const DWORD slotError = GetLastError();
     if (!slot || slotError == ERROR_ALREADY_EXISTS)
     {
@@ -1582,7 +1610,7 @@ namespace {
 
 bool WatcherRunning()
 {
-    HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\NoUninstallIcon.Background");
+    HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, BackgroundMutexName().c_str());
     if (!slot) return false;
     CloseHandle(slot);
     return true;
