@@ -99,6 +99,15 @@ std::vector<std::wstring> OtherUserDataDirs()
     return dirs;
 }
 
+// Portable copies and the NOUI_DATA_DIR test override keep their data in a
+// directory of their own: cleanup must stay inside it and inside this account.
+bool UsesSelfContainedData()
+{
+    if (IsPortableMode()) return true;
+    wchar_t overridePath[MAX_PATH]{};
+    return GetEnvironmentVariableW(L"NOUI_DATA_DIR", overridePath, MAX_PATH) > 0;
+}
+
 // The other accounts' user-records.json files, for restoring them.
 std::vector<std::wstring> OtherUserRecordFiles()
 {
@@ -996,6 +1005,7 @@ int App::RunRestoreAll()
     // their own profiles' AppData. Restore every one of those too.
     int otherRestored = 0;
     int otherFailed = 0;
+    if (!UsesSelfContainedData())  // portable / NOUI_DATA_DIR: this account only
     for (const std::wstring& file : OtherUserRecordFiles())
     {
         std::vector<StoredRecord> records;
@@ -1175,19 +1185,24 @@ int App::RunCleanup()
         Sleep(100);
     }
 
-    const bool taskRemoved = RemoveAllAutostartTasks();
+    const bool selfContained = UsesSelfContainedData();
+    // An installed copy is machine-wide and clears every account's task; a
+    // portable copy only ever made a task for this account.
+    const bool taskRemoved = selfContained ? RemoveAutostart() : RemoveAllAutostartTasks();
     if (!taskRemoved) LogLine(L"cleanup: could not remove the task");
     const int restore = RunRestoreAll();
     bool dataRemoved = false;
     if (restore == 0)
     {
         // Everything is restored, so the data itself can go too — for every
-        // account: this user's directory, the machine (ProgramData) directory
-        // and each other profile's AppData\Local\NoUninstallIcon.
+        // account in the installed case: this user's directory, the machine
+        // (ProgramData) directory and each other profile's AppData. A portable
+        // copy (or the test override) stays within its own data directory.
         std::vector<std::wstring> dirs;
         dirs.push_back(GetDataDir());
         dirs.push_back(GetMachineDataDir());
-        for (const std::wstring& dir : OtherUserDataDirs()) dirs.push_back(dir);
+        if (!selfContained)
+            for (const std::wstring& dir : OtherUserDataDirs()) dirs.push_back(dir);
         std::sort(dirs.begin(), dirs.end());
         dirs.erase(std::unique(dirs.begin(), dirs.end()), dirs.end());
         dataRemoved = true;

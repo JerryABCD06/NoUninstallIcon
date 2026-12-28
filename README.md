@@ -214,7 +214,7 @@ profiles), then deletes the data files of every account.
 | `--watch`, `--background` | Run the watcher: apply once, then watch both Start menu trees and re-apply on change. Owns the tray icon when the stored mode wants one. |
 | `--background --no-tray` | Same, and never shows an icon whatever the mode says. |
 | `--restore` | Restore every managed shortcut and forget them. |
-| `--cleanup` | Remove every account's sign-in task, `--restore` (other accounts' records included), then delete every account's data directory (used by the uninstaller and Reset.cmd). |
+| `--cleanup` | Remove every account's sign-in task, `--restore` (other accounts' records included), then delete every account's data directory (used by the uninstaller and Reset.cmd). A portable copy clears only its own data directory and this account's task. |
 | `--stop-watcher` | Ask a running watcher to leave, without touching the stored mode (used by the installer before it replaces the executable). |
 | `--screenshot <png> [--theme light\|dark] [--about]` | Off-screen render of the window, for testing. |
 | `--capture <png>` | Show the real window, grab it to PNG, exit. |

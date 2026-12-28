@@ -30,7 +30,9 @@ Notable changes, newest first. The format follows
 - **`--cleanup` deletes the data for every account.** After the restore has succeeded it removes
   the data directories of the current user, of ProgramData (the machine records) and of
   every other profile found through ProfileList. A failed restore leaves the data alone.
-  Reset.cmd now says the data (not only the program files).
+  Reset.cmd now says the data (not only the program files). A portable copy (or the
+  NOUI_DATA_DIR override) stays self-contained: it restores only its own records,
+  removes only this account's task and deletes only its own data directory.
 - **Autostart tasks are per account.** The task is `NoUninstallIcon-AutoHide-<user SID>`
   instead of one fixed name, so a second user enabling autostart no longer overwrites
   the first user's task. Uninstall / Reset removes every account's task and restores
