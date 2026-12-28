@@ -12,6 +12,7 @@ from a headless session.
 | `NOUI_NO_ELEVATE=1` | do not relaunch elevated |
 | `NOUI_LOG=1` | write `log.txt` (any value except `0`) |
 | `NOUI_KEYLOG=1` | log every key press, to find a key that never arrives |
+| `NOUI_TEST_OTHER_PROFILES` | semicolon-separated data directories standing in for other accounts' `AppData``Local``NoUninstallIcon`; with it, `--cleanup` in `NOUI_DATA_DIR`/portable mode also restores and deletes those (fake-profile tests) |
 
 `NOUI_DATA_DIR` and `NOUI_SCAN_ROOT` together are what keep a test away from real
 shortcuts. Neither is documented as a user feature; they exist so the program can be

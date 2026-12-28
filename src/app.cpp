@@ -61,6 +61,25 @@ bool SessionIsActive()
 std::vector<std::wstring> OtherUserDataDirs()
 {
     std::vector<std::wstring> dirs;
+    // Test hook (docs/testing.md): a semicolon-separated list of data
+    // directories that stand in for other accounts, so the profile handling
+    // can be exercised without a second account. Only ever set by tests.
+    wchar_t overrideList[4096]{};
+    if (GetEnvironmentVariableW(L"NOUI_TEST_OTHER_PROFILES", overrideList, ARRAYSIZE(overrideList)) > 0)
+    {
+        const std::wstring list = overrideList;
+        size_t start = 0;
+        while (start <= list.size())
+        {
+            size_t end = list.find(L';', start);
+            if (end == std::wstring::npos) end = list.size();
+            std::wstring dir = list.substr(start, end - start);
+            while (!dir.empty() && (dir.back() == L' ' || dir.back() == L'\t')) dir.pop_back();
+            if (!dir.empty() && !EqualsI(dir, GetDataDir())) dirs.push_back(dir);
+            start = end + 1;
+        }
+        return dirs;
+    }
     HKEY list = nullptr;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList", 0,
                       KEY_READ, &list) != ERROR_SUCCESS)
@@ -106,6 +125,12 @@ bool UsesSelfContainedData()
     if (IsPortableMode()) return true;
     wchar_t overridePath[MAX_PATH]{};
     return GetEnvironmentVariableW(L"NOUI_DATA_DIR", overridePath, MAX_PATH) > 0;
+}
+
+// True when the test hook says where the "other accounts" are.
+bool HasTestOtherProfiles()
+{
+    return GetEnvironmentVariableW(L"NOUI_TEST_OTHER_PROFILES", nullptr, 0) > 0;
 }
 
 // The other accounts' user-records.json files, for restoring them.
@@ -1005,7 +1030,7 @@ int App::RunRestoreAll()
     // their own profiles' AppData. Restore every one of those too.
     int otherRestored = 0;
     int otherFailed = 0;
-    if (!UsesSelfContainedData())  // portable / NOUI_DATA_DIR: this account only
+    if (!UsesSelfContainedData() || HasTestOtherProfiles())  // portable / NOUI_DATA_DIR: this account only
     for (const std::wstring& file : OtherUserRecordFiles())
     {
         std::vector<StoredRecord> records;
@@ -1201,7 +1226,7 @@ int App::RunCleanup()
         std::vector<std::wstring> dirs;
         dirs.push_back(GetDataDir());
         dirs.push_back(GetMachineDataDir());
-        if (!selfContained)
+        if (!selfContained || HasTestOtherProfiles())
             for (const std::wstring& dir : OtherUserDataDirs()) dirs.push_back(dir);
         std::sort(dirs.begin(), dirs.end());
         dirs.erase(std::unique(dirs.begin(), dirs.end()), dirs.end());
