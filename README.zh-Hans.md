@@ -22,7 +22,7 @@
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 两个进程、状态机、共享对象、加锁与对账规则、线程图、模块职责表、两段端到端流程、术语表 |
 | [docs/state-file.md](docs/state-file.md) | 程序写出的每一个文件：JSON 记录与设置、`state.lock`、日志、崩溃转储，以及**没有**存下来的东西 |
-| [docs/win32-notes.md](docs/win32-notes.md) | 只在 Windows 上才麻烦的部分：托盘协议版本 4、完整性级别与 UIPI、DPI、DirectComposition 与 Mica、手写命中测试、UI Automation、计划任务的逐项设置 |
+| [docs/win32-notes.md](docs/win32-notes.md) | 只在 Windows 上才麻烦的部分：托盘协议版本 4、完整性级别与 UIPI、DPI、DirectComposition 与 Mica、手写命中测试、光标选择、UI Automation、计划任务的逐项设置 |
 | [docs/build.md](docs/build.md) | 构建、版本号写在哪几处、签名策略、打包、卸载顺序、语言文件格式 |
 | [docs/testing.md](docs/testing.md) | 环境变量、测试模式、自检配方、哪些东西无法在无头会话里验证、一份五分钟手工检查单 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 症状 → 原因 → 怎么查，从"如何打开日志"讲起 |

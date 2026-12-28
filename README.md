@@ -27,7 +27,7 @@ This README is the overview. The details live in `docs/`; if you are reading the
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | the processes, the state machine, the shared objects, the locking and reconciliation rules, the threading map, a module-by-module map, two end-to-end walkthroughs and a glossary |
 | [docs/state-file.md](docs/state-file.md) | every file the program writes: the JSON records and settings, `state.lock`, the log, crash dumps, what is *not* stored |
-| [docs/win32-notes.md](docs/win32-notes.md) | the parts that are only difficult on Windows: the tray protocol version 4, integrity levels and UIPI, DPI, DirectComposition and Mica, hand-written hit testing, UI Automation, the scheduled task's exact settings |
+| [docs/win32-notes.md](docs/win32-notes.md) | the parts that are only difficult on Windows: the tray protocol version 4, integrity levels and UIPI, DPI, DirectComposition and Mica, hand-written hit testing, cursor selection, UI Automation, the scheduled task's exact settings |
 | [docs/build.md](docs/build.md) | building, where the version lives, the signing policy, packaging, the uninstall order, the language-file format |
 | [docs/testing.md](docs/testing.md) | the environment variables, the test modes, a self-test recipe, what cannot be checked headlessly, a five-minute manual pass |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | symptom → cause → check, starting with how to turn the log on |

@@ -170,6 +170,40 @@ row loop before drawing the pinned header. This relies on the window's swap chai
 transparent and `DWMSBT_MAINWINDOW` (Mica); offscreen screenshots still look the same
 because `RenderToPng` fills its bitmap with `theme.windowBg`.
 
+### The edit cursor
+
+`WM_SETCURSOR` and the hit tests share one decision function,
+`MainWindow::RefreshCursor`. For `HTCLIENT` the window calls it with
+`fromSetCursor=true` and returns `TRUE`, so the class cursor never gets a second vote.
+Non-client hits still fall through to `DefWindowProc` for the DWM caption buttons and
+the resize borders. The decision order is:
+
+1. `aboutOpen_` or `filterMenuOpen_` → arrow. Both overlays are modal for the mouse, so
+   nothing behind them may advertise editing.
+2. `selecting_` → I-beam. A drag that began in the search field keeps the beam while its
+   mouse capture is active.
+3. The pointer is inside `layout.search` and outside the clear area → I-beam.
+4. Otherwise → arrow.
+
+The clear area is the last `kSearchClearHitWidth` (30 DIP) of `layout.search` while
+`query_` is non-empty. That is the same `query_` / x comparison as `OnLeftDown`, so the
+cursor cannot invite a click to select text over the button that actually clears it.
+Once the X has cleared the query, rule 3 gives that same right-hand spot the I-beam
+again. The pointer is converted from screen to client coordinates and divided by
+`scale_`, so the rule is in DIPs at every DPI.
+
+`RefreshCursor` is also called after `UpdateQuery`, when the filter flyout or About card
+opens or closes, at the end of `OnLeftUp`, and on `WM_CAPTURECHANGED`. This makes a
+stationary pointer react to the new state without waiting for another mouse move (for
+example, clicking the X removes it and the beam appears immediately). Direct calls are
+skipped unless the window is foreground or holds capture; only `WM_SETCURSOR` is allowed
+to answer while inactive. Without that guard, a background query update could replace the
+cursor another application is showing.
+
+None of this is visible to an offscreen screenshot. `tools\test-ui-cursor.ps1` covers the
+field, clear button, query changes, filter flyout and About card with a real preview
+window and `GetCursorInfo`; see [testing.md](testing.md#cursor-regression).
+
 ## The tray icon
 
 The single most error-prone part of the program. What matters:

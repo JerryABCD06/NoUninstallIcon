@@ -56,6 +56,7 @@ suppress the I-beam behind them, and closing each overlay restores the I-beam. I
 The script needs an interactive desktop (run it from a normal PowerShell session, not a
 service) and expects the build in `build\NoUninstallIcon.exe` unless `-Exe` is given.
 It restores the pointer position and closes its preview windows afterwards.
+The rule it is testing is described under [The edit cursor](win32-notes.md#the-edit-cursor).
 
 ## A self-test run
 
