@@ -24,6 +24,16 @@ constexpr wchar_t kWndClass[] = L"NoUninstallIcon.Watch";
 // same 10-second window.
 constexpr int kWatcherStopWaitTicks = 100;
 
+// Test hook (docs/testing.md): a GUI test can show a real preview window
+// without letting startup rewrite or remove the account's sign-in task. Only
+// the reconciliation thread is skipped; the session/mode publish still runs.
+bool SkipStartupTaskReconcile()
+{
+    wchar_t value[8]{};
+    return GetEnvironmentVariableW(L"NOUI_TEST_SKIP_TASK_RECONCILE", value, ARRAYSIZE(value)) > 0 &&
+           value[0] == L'1';
+}
+
 // "Active" for the background watcher means this session owns the user's
 // attention: connected and not locked. A locked session, a disconnected one
 // (fast user switch) or another user's active session makes it false. When a
@@ -1030,37 +1040,40 @@ int App::RunGui(int showCommand)
     // that Windows update or a cleanup tool removed comes back, and a task left
     // behind by an earlier mode is removed instead of firing at every sign-in.
     const AutostartMode savedMode = store_.Settings().autostart;
-    std::thread([savedMode]() {
-        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        if (savedMode == AutostartMode::Off)
-        {
-            if (IsAutostartInstalled())
+    if (!SkipStartupTaskReconcile())
+    {
+        std::thread([savedMode]() {
+            CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            if (savedMode == AutostartMode::Off)
             {
-                LogLine(L"startup: removing a task the stored mode no longer wants");
-                RemoveAutostart();
+                if (IsAutostartInstalled())
+                {
+                    LogLine(L"startup: removing a task the stored mode no longer wants");
+                    RemoveAutostart();
+                }
             }
-        }
-        else
-        {
-            // A task that merely exists is not enough: it can point at an old copy
-            // or carry the arguments of a previous mode. Compare and rewrite when
-            // it does not describe this executable and this mode.
-            const wchar_t* expectedArgs = (savedMode == AutostartMode::Once) ? L"--apply" : L"--background";
-            const std::wstring exePath = GetExePath();
-            std::wstring taskPath;
-            std::wstring taskArgs;
-            const bool installed = IsAutostartInstalled();
-            const bool readable = installed && ReadAutostartAction(taskPath, taskArgs);
-            const bool matches = readable && EqualsI(taskPath, exePath) && EqualsI(taskArgs, expectedArgs);
-            if (!matches)
+            else
             {
-                LogLineF(L"startup: task does not match (installed=%d readable=%d path=%s args=%s), rewriting",
-                         installed ? 1 : 0, readable ? 1 : 0, taskPath.c_str(), taskArgs.c_str());
-                InstallAutostart(savedMode);
+                // A task that merely exists is not enough: it can point at an old copy
+                // or carry the arguments of a previous mode. Compare and rewrite when
+                // it does not describe this executable and this mode.
+                const wchar_t* expectedArgs = (savedMode == AutostartMode::Once) ? L"--apply" : L"--background";
+                const std::wstring exePath = GetExePath();
+                std::wstring taskPath;
+                std::wstring taskArgs;
+                const bool installed = IsAutostartInstalled();
+                const bool readable = installed && ReadAutostartAction(taskPath, taskArgs);
+                const bool matches = readable && EqualsI(taskPath, exePath) && EqualsI(taskArgs, expectedArgs);
+                if (!matches)
+                {
+                    LogLineF(L"startup: task does not match (installed=%d readable=%d path=%s args=%s), rewriting",
+                             installed ? 1 : 0, readable ? 1 : 0, taskPath.c_str(), taskArgs.c_str());
+                    InstallAutostart(savedMode);
+                }
             }
-        }
-        CoUninitialize();
-    }).detach();
+            CoUninitialize();
+        }).detach();
+    }
 
     // Bring the runtime in line with the saved mode: publish it so a running
     // watcher adjusts, and start one when the mode wants it but none is running.

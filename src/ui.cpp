@@ -23,6 +23,10 @@ bool gKeyLog = []() {
 constexpr float kPad = 24.0f;
 constexpr float kToolbarTop = 80.0f;
 constexpr float kToolbarHeight = 36.0f;
+// While the clear X is shown, the last 30 DIP of the search field is its click
+// area (OnLeftDown). The cursor uses the same area so it never invites an edit
+// action over the clear button.
+constexpr float kSearchClearHitWidth = 30.0f;
 constexpr float kRowHeight = 48.0f;
 constexpr float kHeaderHeight = 34.0f;
 
@@ -285,6 +289,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
         // Losing capture (alt-tab, a menu) must not leave a drag half-armed.
         selecting_ = false;
         draggingThumb_ = false;
+        RefreshCursor();
         return 0;
     case WM_MOUSEWHEEL:
         OnMouseWheel(GET_WHEEL_DELTA_WPARAM(wparam));
@@ -379,29 +384,13 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
     }
     case WM_SETCURSOR:
     {
-        // Only the search box asks for the text I-beam cursor; everywhere else the
-        // class cursor (the arrow) stays. selecting_ keeps the beam while a drag
-        // that began in the box wanders outside it.
+        // RefreshCursor is the single rule for the client-area cursor. It also
+        // runs after state changes, so a stationary pointer does not keep a
+        // cursor from the layer or editable area it was over before.
         if (LOWORD(lparam) == HTCLIENT)
         {
-            bool beam = selecting_;
-            if (!beam)
-            {
-                POINT pt{};
-                if (GetCursorPos(&pt))
-                {
-                    ScreenToClient(hwnd_, &pt);
-                    const float fx = static_cast<float>(pt.x) / scale_;
-                    const float fy = static_cast<float>(pt.y) / scale_;
-                    const Layout layout = ComputeLayout();
-                    beam = ContainsPoint(layout.search, fx, fy);
-                }
-            }
-            if (beam)
-            {
-                SetCursor(LoadCursorW(nullptr, IDC_IBEAM));
-                return TRUE;
-            }
+            RefreshCursor(true);
+            return TRUE;
         }
         break;
     }
@@ -666,6 +655,7 @@ void MainWindow::UpdateQuery()
     RebuildDisplay();
     scroll_ = 0.0f;
     Invalidate();
+    RefreshCursor();
 }
 
 void MainWindow::FocusSearch()
@@ -1066,6 +1056,7 @@ void MainWindow::OpenFilterMenu()
     Invalidate();
     PublishAccessibility(ComputeLayout());
     a11y::NotifyFocus(FilterRadioElement(filterMenuFocus_));
+    RefreshCursor();
 }
 
 void MainWindow::CloseFilterMenu()
@@ -1075,6 +1066,7 @@ void MainWindow::CloseFilterMenu()
     Invalidate();
     PublishAccessibility(ComputeLayout());
     a11y::NotifyFocus(a11y::Element::FilterButton);
+    RefreshCursor();
 }
 
 void MainWindow::ApplyFilter(FilterMode mode)
@@ -1097,6 +1089,7 @@ void MainWindow::ApplyFilter(FilterMode mode)
     a11y::NotifyFocus(a11y::Element::FilterButton);
     if (changed && focus_ == FocusTarget::Filter && model_ && model_->filter == mode)
         Announce(i18n::Tf(L"filter.announce", {i18n::T(FilterLabelKey(mode))}));
+    RefreshCursor();
 }
 
 void MainWindow::DrawList(const Layout& layout)
@@ -1818,6 +1811,46 @@ void MainWindow::DrainReadyIcons()
     }
     Invalidate();
 }
+
+void MainWindow::RefreshCursor(bool fromSetCursor)
+{
+    if (!hwnd_) return;
+    // A state change (query edit, overlay transition) refreshes the cursor in
+    // place only while this window is the active one. A background update must
+    // not replace the cursor another application is showing; WM_SETCURSOR itself
+    // always answers for this window.
+    if (!fromSetCursor && GetForegroundWindow() != hwnd_ && GetCapture() != hwnd_) return;
+
+    // Modal overlays own the whole client, so nothing underneath them may show
+    // an edit cursor. Otherwise the editable part of the search field asks for
+    // the I-beam; its clear button and every other control keep the arrow.
+    // selecting_ keeps the beam while a drag that began in the field wanders
+    // outside it.
+    bool beam = false;
+    if (!aboutOpen_ && !filterMenuOpen_)
+    {
+        if (selecting_)
+        {
+            beam = true;
+        }
+        else
+        {
+            POINT pt{};
+            if (GetCursorPos(&pt))
+            {
+                ScreenToClient(hwnd_, &pt);
+                const float fx = static_cast<float>(pt.x) / scale_;
+                const float fy = static_cast<float>(pt.y) / scale_;
+                const Layout layout = ComputeLayout();
+                const bool onClear = !query_.empty() && fx > layout.search.right - kSearchClearHitWidth;
+                if (ContainsPoint(layout.search, fx, fy) && !onClear)
+                    beam = true;
+            }
+        }
+    }
+    SetCursor(LoadCursorW(nullptr, beam ? IDC_IBEAM : IDC_ARROW));
+}
+
 void MainWindow::OnMouseMove(int x, int y)
 {
     if (!trackingMouse_)
@@ -2261,6 +2294,7 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
         {
             aboutOpen_ = false;
             Invalidate();
+            RefreshCursor();
             return;
         }
         if (ContainsPoint(AboutLinkRect(layout), fx, fy))
@@ -2272,6 +2306,7 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
         {
             aboutOpen_ = false;
             Invalidate();
+            RefreshCursor();
         }
         return;
     }
@@ -2318,7 +2353,7 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
     if (ContainsPoint(layout.search, fx, fy))
     {
         SetFocusTarget(FocusTarget::Search);
-        if (!query_.empty() && fx > layout.search.right - 30.0f)
+        if (!query_.empty() && fx > layout.search.right - kSearchClearHitWidth)
         {
             query_.clear();
             caret_ = anchor_ = 0;
@@ -2369,6 +2404,7 @@ void MainWindow::OnLeftDown(int x, int y, WPARAM keys)
         aboutFocusLink_ = false;
         aboutTabbed_ = false;
         Invalidate();
+        RefreshCursor();
         return;
     }
     if (ContainsPoint(layout.language, fx, fy))
@@ -2468,6 +2504,7 @@ void MainWindow::OnLeftUp(int x, int y)
     }
     (void)x;
     (void)y;
+    RefreshCursor();
 }
 
 void MainWindow::OnMouseWheel(int delta)
@@ -2542,6 +2579,7 @@ void MainWindow::OnKeyDown(WPARAM key)
         {
             aboutOpen_ = false;
             Invalidate();
+            RefreshCursor();
         }
         else if (key == VK_TAB)
         {
@@ -2562,6 +2600,7 @@ void MainWindow::OnKeyDown(WPARAM key)
             {
                 aboutOpen_ = false;
                 Invalidate();
+                RefreshCursor();
             }
         }
         return;
@@ -2635,6 +2674,7 @@ void MainWindow::OnKeyDown(WPARAM key)
             aboutFocusLink_ = false;
             aboutTabbed_ = false;
             Invalidate();
+            RefreshCursor();
         }
         return;
     }
@@ -3337,6 +3377,7 @@ void MainWindow::SetAboutOpen(bool open)
 {
     aboutOpen_ = open;
     Invalidate();
+    RefreshCursor();
 }
 
 D2D1_RECT_F MainWindow::AboutLinkRect(const Layout& layout)

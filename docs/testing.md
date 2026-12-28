@@ -15,6 +15,7 @@ from a headless session.
 | `NOUI_TEST_OTHER_PROFILES` | semicolon-separated data directories standing in for other accounts' `AppData``Local``NoUninstallIcon`; with it, `--cleanup` in `NOUI_DATA_DIR`/portable mode also restores and deletes those (fake-profile tests) |
 | `NOUI_TEST_SESSION_STATE_FILE` | path to a file whose first character is `0` (locked / switched away: the session is inactive) or `1` (active); it replaces the WTS queries and is re-read on every check, for the session-gating tests. A missing or malformed file falls back to the real WTS queries |
 | `NOUI_TEST_IPC_SUFFIX` | suffix for the session-scoped IPC names (background mutex, mode state/event, state-lock mutex), so a test watcher can run beside a real instance; test values are letters, digits, `-` and `_` |
+| `NOUI_TEST_SKIP_TASK_RECONCILE` | when the first character is `1`, skip the startup sign-in task reconciliation. Use it for a real-window UI test with temporary data and scan directories so the test cannot remove or rewrite the account's real task |
 
 `NOUI_DATA_DIR` and `NOUI_SCAN_ROOT` together are what keep a test away from real
 shortcuts. Neither is documented as a user feature; they exist so the program can be
@@ -35,12 +36,26 @@ exercised in a temporary directory.
 `--screenshot` never shows a window and is safe on a build server, provided the data
 directory is temporary. `--capture` and `--preview` run the start-up reconciliation, so a
 temporary data directory is required unless you want them to touch the task and the
-watcher.
+watcher. For a real-window UI test that must leave the sign-in task alone, set
+`NOUI_TEST_SKIP_TASK_RECONCILE=1` as well as the temporary data and scan directories.
 
 The installed cleanup's cross-session stop cannot be exercised from one session: use two
 logged-on accounts (with one switched away) and run `--cleanup` while both have a copy.
 `--stop-instances` drives the same process-enumeration/termination helper by hand; it
 changes no mode, task or data.
+
+## Cursor regression
+
+`tools\test-ui-cursor.ps1` launches temporary copies in `--preview` mode with a fixture
+Start menu and temporary data, then drives the real pointer with Win32 calls. It checks
+that the search text shows the I-beam, the clear X shows the arrow, the same right-hand
+spot becomes an I-beam once the X is gone, both the filter flyout and the About card
+suppress the I-beam behind them, and closing each overlay restores the I-beam. It sets
+`NOUI_TEST_SKIP_TASK_RECONCILE=1`, so the account's real sign-in task is not touched.
+
+The script needs an interactive desktop (run it from a normal PowerShell session, not a
+service) and expects the build in `build\NoUninstallIcon.exe` unless `-Exe` is given.
+It restores the pointer position and closes its preview windows afterwards.
 
 ## A self-test run
 
@@ -137,3 +152,8 @@ Anything that depends on these should be verified by hand before a release.
 11. Run `Reset.cmd` from the portable archive: every hidden shortcut comes back, the
     sign-in task is gone (`schtasks /query /tn NoUninstallIcon-AutoHide-<user SID>`), and the tray
     icon is gone with it.
+12. Hover the search field: the text area shows the I-beam. Type a query and hover the
+    clear X: it shows the arrow. Clear the query without moving the pointer: the same
+    right-hand spot is now editable text and shows the I-beam. Open the filter flyout
+    or About while the pointer is over the field: the arrow must replace the I-beam
+    immediately, and closing the overlay must bring the I-beam back.

@@ -134,6 +134,7 @@ private:
     void OnPaint();
     void OnDpiChanged(WPARAM wparam, LPARAM lparam);
     void OnMouseMove(int x, int y);
+    void RefreshCursor(bool fromSetCursor = false);
     void OnLeftDown(int x, int y, WPARAM keys);
     void OnLeftUp(int x, int y);
     void OnRightClick(int x, int y);

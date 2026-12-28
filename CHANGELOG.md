@@ -64,6 +64,13 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **The text I-beam no longer leaks through the clear button or a modal overlay.**
+  The cursor now follows the visible, clickable layer: while a query is present the
+  clear X's 30 DIP hit area shows the arrow, the rest of the search field stays an
+  I-beam, and the filter flyout or About card suppresses the I-beam everywhere behind
+  it. Query changes, overlay transitions, drag end and capture loss refresh the cursor
+  in place, so it no longer waits for the next mouse move. With no clear X, that same
+  right-hand area is editable text and shows the I-beam.
 - **A tray click no longer queues several elevation prompts.** Under the version-4
   notification protocol a physical double-click reports the first click as `NIN_SELECT`
   and then `WM_LBUTTONDBLCLK`; handling both called `openWindow` twice and each launched
