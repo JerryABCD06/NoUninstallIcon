@@ -73,9 +73,10 @@ Notable changes, newest first. The format follows
   copy still running after the session-local graceful stop and window close. The
   session-local mutex and mode event alone cannot reach another account's session.
 - **Cleanup requires the current-session watcher to have actually left.** After publishing
-  Off it now verifies the background mutex is gone; if the watcher is still there it
-  returns failure and leaves tasks, records and data alone instead of deleting the state
-  while a watcher could still re-hide shortcuts.
+  Off it now gives the watcher up to 10 seconds and verifies the background mutex is
+  gone; if the watcher is still there it returns failure and leaves tasks, records and
+  data alone instead of deleting the state while a watcher could still re-hide
+  shortcuts. `--stop-watcher` uses the same 10-second window.
 - **Cleanup no longer silently skips a backup-only user-records file.** If another
   account's `user-records.json` is gone but its `.bak` exists, the old path dropped that
   profile from the restore pass and could delete the backup with the data directory. It

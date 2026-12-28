@@ -102,7 +102,7 @@ function Stop-TestWatcher([string]$Dir, [string]$Suffix, [string]$StateFile) {
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $process = [System.Diagnostics.Process]::Start($info)
-    if (-not $process.WaitForExit(8000)) {
+    if (-not $process.WaitForExit(15000)) {
         try { $process.Kill() } catch {}
         return -1
     }

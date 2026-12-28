@@ -19,6 +19,10 @@
 namespace {
 
 constexpr wchar_t kWndClass[] = L"NoUninstallIcon.Watch";
+// A busy watcher may need more than one main-loop period to notice Off and
+// finish its pending work. Both the uninstall wait and --stop-watcher use the
+// same 10-second window.
+constexpr int kWatcherStopWaitTicks = 100;
 
 // "Active" for the background watcher means this session owns the user's
 // attention: connected and not locked. A locked session, a disconnected one
@@ -1372,7 +1376,7 @@ int App::RunCleanup()
 
     session::Publish(static_cast<int>(AutostartMode::Off));
     bool watcherGone = false;
-    for (int tick = 0; tick < 40 && !watcherGone; ++tick)
+    for (int tick = 0; tick < kWatcherStopWaitTicks && !watcherGone; ++tick)
     {
         HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, BackgroundMutexName().c_str());
         if (!slot)
@@ -1767,13 +1771,13 @@ int App::RunStopWatcher()
     // The watcher removes its tray icon and joins its worker threads before it
     // exits, so the mutex disappearing is the signal that it really finished
     // rather than merely stopped looking.
-    for (int tick = 0; tick < 40; ++tick)
+    for (int tick = 0; tick < kWatcherStopWaitTicks; ++tick)
     {
         if (!WatcherRunning()) return 0;
         Sleep(100);
     }
 
-    LogLine(L"stop: the watcher was still running after 4 seconds");
+    LogLine(L"stop: the watcher was still running after 10 seconds");
     return 1;
 }
 
