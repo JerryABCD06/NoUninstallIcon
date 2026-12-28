@@ -52,6 +52,9 @@ constexpr wchar_t kIconError[] = L"\uE783";   // ErrorBadge (the toast error dis
 constexpr wchar_t kIconAllUsers[] = L"\uE716";  // Fluent People
 // The "all users" marker sits after the title, like part of the same text line.
 constexpr float kAllUsersIconGap = 6.0f;
+// Segoe Fluent Icons sits a little high against Segoe UI Variable Text at the
+// same 14 DIP size; this optical correction aligns the visual baseline.
+constexpr float kAllUsersIconDownshift = 1.0f;
 // WinUI InfoBar's own glyphs (Segoe Fluent Icons): the ring-less i / check / error X
 // that are meant to sit on the filled severity disc.
 constexpr wchar_t kIconToastInfo[] = L"\uF13F";
@@ -1424,14 +1427,15 @@ void MainWindow::DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowInd
     painter_.Text(item->displayName, titleFormat, nameRect, theme_.text);
     if (allUsers)
     {
-        // Same font size and the same title rectangle as the text: Segoe Fluent
-        // Icons is designed to sit on the text line without a manual baseline
-        // shift. Reserve room for the marker so long titles trim before it.
+        // Same font size and the same title rectangle as the text, then a 1 DIP
+        // optical correction because the icon font's baseline sits slightly high
+        // against Segoe UI Variable Text. Reserve room so long titles trim first.
         const float titleWidth =
             std::min(painter_.TextWidth(item->displayName, titleFormat, 8192.0f), nameRect.right - nameRect.left);
-        const D2D1_RECT_F marker = Rect(nameRect.left + titleWidth + kAllUsersIconGap, nameRect.top,
-                                        nameRect.left + titleWidth + kAllUsersIconGap + allUsersWidth,
-                                        nameRect.bottom);
+        const D2D1_RECT_F marker =
+            Rect(nameRect.left + titleWidth + kAllUsersIconGap, nameRect.top + kAllUsersIconDownshift,
+                 nameRect.left + titleWidth + kAllUsersIconGap + allUsersWidth,
+                 nameRect.bottom + kAllUsersIconDownshift);
         painter_.Text(kIconAllUsers, allUsersFormat, marker, theme_.textDim);
     }
 
