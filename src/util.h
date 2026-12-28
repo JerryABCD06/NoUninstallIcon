@@ -25,6 +25,9 @@ std::wstring FileNameOf(const std::wstring& path);
 std::wstring ExtensionOf(const std::wstring& path);
 
 bool EnsureDirectory(const std::wstring& path);
+// Deletes a directory and everything under it (only the named tree; reparse
+// points are removed, never followed). True when the tree is gone.
+bool RemoveDirectoryTree(const std::wstring& directory);
 bool ReadWholeFile(const std::wstring& path, std::string& out);
 bool WriteWholeFileAtomic(const std::wstring& path, std::string_view data);
 

@@ -201,8 +201,9 @@ theme, offers all eleven languages the program has, and shows the product name i
 language chosen for the install. It adds no "uninstall" shortcut to the Start menu:
 that menu is what this program cleans up. Use *Settings → Apps* to remove the product.
 The uninstaller runs
-`NoUninstallIcon.exe --cleanup` first, which deletes the sign-in task and gives every
-managed shortcut its original attributes back.
+`NoUninstallIcon.exe --cleanup` first, which removes every account's sign-in task, gives every
+managed shortcut its original attributes back (including records in other accounts'
+profiles), then deletes the data files of every account.
 
 ## Command line
 
@@ -213,7 +214,7 @@ managed shortcut its original attributes back.
 | `--watch`, `--background` | Run the watcher: apply once, then watch both Start menu trees and re-apply on change. Owns the tray icon when the stored mode wants one. |
 | `--background --no-tray` | Same, and never shows an icon whatever the mode says. |
 | `--restore` | Restore every managed shortcut and forget them. |
-| `--cleanup` | Remove the sign-in task, then `--restore` (used by the uninstaller). |
+| `--cleanup` | Remove every account's sign-in task, `--restore` (other accounts' records included), then delete every account's data directory (used by the uninstaller and Reset.cmd). |
 | `--stop-watcher` | Ask a running watcher to leave, without touching the stored mode (used by the installer before it replaces the executable). |
 | `--screenshot <png> [--theme light\|dark] [--about]` | Off-screen render of the window, for testing. |
 | `--capture <png>` | Show the real window, grab it to PNG, exit. |

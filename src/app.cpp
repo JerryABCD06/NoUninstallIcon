@@ -8,6 +8,7 @@
 
 #include <wtsapi32.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <ctime>
@@ -53,16 +54,17 @@ bool SessionIsActive()
     return true;
 }
 
-// The user-records.json files of the OTHER local accounts. Used by the
-// machine-wide cleanup only: an account's own records are restored by its own
-// tools; uninstall / Reset has to reach the ones nobody is signed in to.
-std::vector<std::wstring> OtherUserRecordFiles()
+// The AppData\Local\NoUninstallIcon directories of the OTHER local accounts
+// (HKLM ProfileList). Used by the machine-wide cleanup: the current user's own
+// records go through Store; the other accounts' records and data have to be
+// reached from here.
+std::vector<std::wstring> OtherUserDataDirs()
 {
-    std::vector<std::wstring> files;
+    std::vector<std::wstring> dirs;
     HKEY list = nullptr;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList", 0,
                       KEY_READ, &list) != ERROR_SUCCESS)
-        return files;
+        return dirs;
     for (DWORD index = 0;; ++index)
     {
         wchar_t sid[256]{};
@@ -86,16 +88,28 @@ std::vector<std::wstring> OtherUserRecordFiles()
                 if (ExpandEnvironmentStringsW(profile.c_str(), expanded, ARRAYSIZE(expanded)) > 0)
                     profile = expanded;
             }
-            const std::wstring file =
-                profile + L"\\AppData\\Local\\" + kAppDataFolder + L"\\user-records.json";
-            if (PathFileExistsW(file.c_str()) && !EqualsI(file, UserRecordsFilePath())) files.push_back(file);
+            const std::wstring dir = profile + L"\\AppData\\Local\\" + kAppDataFolder;
+            const DWORD attrs = GetFileAttributesW(dir.c_str());
+            if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) && !EqualsI(dir, GetDataDir()))
+                dirs.push_back(dir);
         }
         RegCloseKey(key);
     }
     RegCloseKey(list);
-    return files;
+    return dirs;
 }
 
+// The other accounts' user-records.json files, for restoring them.
+std::vector<std::wstring> OtherUserRecordFiles()
+{
+    std::vector<std::wstring> files;
+    for (const std::wstring& dir : OtherUserDataDirs())
+    {
+        const std::wstring file = JoinPath(dir, L"user-records.json");
+        if (PathFileExistsW(file.c_str())) files.push_back(file);
+    }
+    return files;
+}
 }  // namespace
 
 App::~App()
@@ -1164,9 +1178,33 @@ int App::RunCleanup()
     const bool taskRemoved = RemoveAllAutostartTasks();
     if (!taskRemoved) LogLine(L"cleanup: could not remove the task");
     const int restore = RunRestoreAll();
+    bool dataRemoved = false;
+    if (restore == 0)
+    {
+        // Everything is restored, so the data itself can go too — for every
+        // account: this user's directory, the machine (ProgramData) directory
+        // and each other profile's AppData\Local\NoUninstallIcon.
+        std::vector<std::wstring> dirs;
+        dirs.push_back(GetDataDir());
+        dirs.push_back(GetMachineDataDir());
+        for (const std::wstring& dir : OtherUserDataDirs()) dirs.push_back(dir);
+        std::sort(dirs.begin(), dirs.end());
+        dirs.erase(std::unique(dirs.begin(), dirs.end()), dirs.end());
+        dataRemoved = true;
+        for (const std::wstring& dir : dirs)
+        {
+            if (RemoveDirectoryTree(dir))
+                LogLineF(L"cleanup: removed data directory %s", dir.c_str());
+            else
+            {
+                dataRemoved = false;
+                LogLineF(L"cleanup: could not remove data directory %s", dir.c_str());
+            }
+        }
+    }
     // A window that could not be closed still holds a model that could re-hide
     // a shortcut after this restore, so the caller must not be told it is clean.
-    return (offSaved && taskRemoved && restore == 0 && windowGone) ? 0 : 1;
+    return (offSaved && taskRemoved && restore == 0 && windowGone && dataRemoved) ? 0 : 1;
 }
 
 int App::RunWatch(bool showTray)

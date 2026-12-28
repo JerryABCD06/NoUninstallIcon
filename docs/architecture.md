@@ -141,7 +141,7 @@ Nothing polls. Things are put right when one of these happens:
 | Watcher start-up | watcher | exits at once if the stored mode is Off or Once |
 | `TaskbarCreated` | watcher | re-adds the icon after Explorer restarts, but only when it should be visible |
 | Tray *Quit* | watcher | closes the window first, then exits; the mode is left alone |
-| Uninstall | `--cleanup` | closes the window, publishes Off, waits for the watcher, removes the task, restores every record |
+| Uninstall | `--cleanup` | closes the window, publishes Off, waits for the watcher, removes every account's task, restores every record (other accounts' user records included), then deletes every account's data directory |
 
 The rules these follow:
 

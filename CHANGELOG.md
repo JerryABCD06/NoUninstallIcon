@@ -27,6 +27,10 @@ Notable changes, newest first. The format follows
   `StartMenuScopeOfPath` compares against `FOLDERID_Programs` / `FOLDERID_CommonPrograms`
   (the NOUI_SCAN_ROOT fixture root counts as user). A record in the wrong records file
   is corrected on load (logged) and the next save moves it to the right one.
+- **`--cleanup` deletes the data for every account.** After the restore has succeeded it removes
+  the data directories of the current user, of ProgramData (the machine records) and of
+  every other profile found through ProfileList. A failed restore leaves the data alone.
+  Reset.cmd now says the data (not only the program files).
 - **Autostart tasks are per account.** The task is `NoUninstallIcon-AutoHide-<user SID>`
   instead of one fixed name, so a second user enabling autostart no longer overwrites
   the first user's task. Uninstall / Reset removes every account's task and restores

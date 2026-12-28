@@ -148,7 +148,7 @@ powershell -File tools\package.ps1        :: 安装包与便携压缩包，未�
 ```
 
 产物：`dist\NoUninstallIcon-Setup-0.3.0.exe` 和
-`dist\NoUninstallIcon-portable-0.3.0.zip`。安装程序跟随系统深浅色，提供程序支持的全部十一种语言，并按所选语言显示产品名。它**不会**往开始菜单里放"卸载"快捷方式：那个菜单正是本程序要清理的地方。要移除本产品，请用 *设置 → 应用*。卸载程序会先运行 `NoUninstallIcon.exe --cleanup`，删除登录任务并让每个受管理的快捷方式恢复原始属性。
+`dist\NoUninstallIcon-portable-0.3.0.zip`。安装程序跟随系统深浅色，提供程序支持的全部十一种语言，并按所选语言显示产品名。它**不会**往开始菜单里放"卸载"快捷方式：那个菜单正是本程序要清理的地方。要移除本产品，请用 *设置 → 应用*。卸载程序会先运行 `NoUninstallIcon.exe --cleanup`：删除每个账户的登录任务、让每个受管理的快捷方式恢复原始属性（包括其它账户 profile 里的记录），最后删除每个账户的数据文件。
 
 ## 命令行
 
@@ -159,7 +159,7 @@ powershell -File tools\package.ps1        :: 安装包与便携压缩包，未�
 | `--watch`、`--background` | 运行监视进程：先应用一次，然后监视两个开始菜单目录，变化时重新应用。当存储的模式要求时持有托盘图标。 |
 | `--background --no-tray` | 同上，且无论模式如何都不显示图标。 |
 | `--restore` | 恢复所有受管理的快捷方式并遗忘它们。 |
-| `--cleanup` | 删除登录任务，然后 `--restore`（卸载程序用）。 |
+| `--cleanup` | 删除每个账户的登录任务、`--restore`（含其它账户的记录），再删除每个账户的数据目录（卸载程序和 Reset.cmd 用）。 |
 | `--stop-watcher` | 请正在运行的监视进程退出，不碰存储的模式（安装程序在替换可执行文件前用它）。 |
 | `--screenshot <png> [--theme light\|dark] [--about]` | 离屏渲染窗口，用于测试。 |
 | `--capture <png>` | 显示真实窗口，截图到 PNG，然后退出。 |

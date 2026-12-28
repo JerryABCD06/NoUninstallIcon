@@ -3,9 +3,9 @@ rem ---------------------------------------------------------------------------
 rem  Reset - undo everything this program did
 rem
 rem  Restores every shortcut the program hid, putting back the attributes it
-rem  found, removes the sign-in task, and stops the background watcher. The
-rem  program and its data stay where they are; this is the portable build's
-rem  equivalent of uninstalling.
+rem  found, removes the sign-in tasks, stops the background watcher and deletes
+rem  the program's data for every account. The program files stay where they are;
+rem  this is the portable build's equivalent of uninstalling.
 rem
 rem  Elevation is required: the shortcuts being restored can live under
 rem  %ProgramData%, and the sign-in task is machine-wide. The script asks for it
@@ -35,10 +35,11 @@ set "RESULT=%ERRORLEVEL%"
 echo.
 if "%RESULT%"=="0" (
     echo   Done. Every shortcut is back to the attributes it had before this
-    echo   program touched it, and no sign-in task remains.
+    echo   program touched it, no sign-in task remains and the data of every
+    echo   account has been removed.
     echo.
-    echo   The program and its data are still in this folder. Delete the folder
-    echo   to remove them.
+    echo   The program files are still in this folder. Delete the folder to
+    echo   remove them.
 ) else if "%RESULT%"=="2" (
     echo   Cancelled, or the permission prompt could not be shown. Nothing was
     echo   changed.

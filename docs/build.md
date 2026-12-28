@@ -153,7 +153,9 @@ Uninstall order matters and is implemented in `[Code]`, not `[UninstallRun]`:
 4. Only then are the files deleted.
 
 `--cleanup` itself closes an open window, records the Off mode, publishes it, waits for
-the watcher, removes the sign-in task, and restores every managed shortcut. If the
+the watcher, removes every account's sign-in task, restores every managed shortcut
+(including the other accounts' user records), then deletes every account's data
+directory (own, ProgramData and each profile's AppData). If the
 executable is missing the installer cannot clean up at all and says nothing; that case
 is a known gap.
 

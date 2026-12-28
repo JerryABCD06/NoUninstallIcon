@@ -500,3 +500,48 @@ std::wstring NormalizePathKey(const std::wstring& path)
     while (full.size() > 3 && (full.back() == L'\\' || full.back() == L'/')) full.pop_back();
     return ToLower(full);
 }
+
+bool RemoveDirectoryTree(const std::wstring& directory)
+{
+    if (directory.empty()) return true;
+    const DWORD attributes = GetFileAttributesW(directory.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+        return GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND;
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+    {
+        SetFileAttributesW(directory.c_str(), FILE_ATTRIBUTE_NORMAL);
+        return DeleteFileW(directory.c_str()) != 0;
+    }
+
+    const std::wstring pattern = JoinPath(directory, L"*");
+    WIN32_FIND_DATAW data{};
+    HANDLE search = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr,
+                                     FIND_FIRST_EX_LARGE_FETCH);
+    if (search != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            const std::wstring name = data.cFileName;
+            if (name == L"." || name == L"..") continue;
+            const std::wstring full = JoinPath(directory, name);
+            if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            {
+                if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+                    RemoveDirectoryW(full.c_str());  // remove the link itself, never follow it
+                else
+                    RemoveDirectoryTree(full);
+            }
+            else
+            {
+                SetFileAttributesW(full.c_str(), FILE_ATTRIBUTE_NORMAL);
+                DeleteFileW(full.c_str());
+            }
+        } while (FindNextFileW(search, &data));
+        FindClose(search);
+    }
+
+    SetFileAttributesW(directory.c_str(), FILE_ATTRIBUTE_NORMAL);
+    if (RemoveDirectoryW(directory.c_str())) return true;
+    const DWORD error = GetLastError();
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
