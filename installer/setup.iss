@@ -110,6 +110,49 @@ ko.CleanupFailed=정리 중 문제가 보고되었습니다(코드 %1). 일부 �
 pt_BR.CleanupFailed=A limpeza relatou um problema (código %1). Alguns itens do menu Iniciar podem continuar ocultos.
 it.CleanupFailed=La pulizia ha segnalato un problema (codice %1). Alcune voci del menu Start potrebbero restare nascoste.
 
+; 0.2.0 and older used a state format that this version no longer reads. The
+; upgrade asks first, then lets the old installation clean up after itself
+; (its uninstaller runs the old exe's --cleanup): every shortcut it hid is
+; restored, the sign-in task is removed, the watcher is stopped.
+LegacyUpgradePrompt=Users of version 0.2.0 and earlier: the old shortcut-hiding configuration cannot be carried over. This is a consequence of the technical upgrade. Do you want to continue?
+en.LegacyUpgradePrompt=Users of version 0.2.0 and earlier: the old shortcut-hiding configuration cannot be carried over. This is a consequence of the technical upgrade. Do you want to continue?
+zh_Hans.LegacyUpgradePrompt=对于版本 0.2.0 及之前的用户，恕不能继承旧的快捷方式隐藏配置。这是技术升级所迫。您确定要继续吗？
+zh_Hant.LegacyUpgradePrompt=對於版本 0.2.0 及之前的用戶，恕不能繼承舊的捷徑隱藏設定。這是技術升級所迫。您確定要繼續嗎？
+ja.LegacyUpgradePrompt=バージョン 0.2.0 以前のユーザー様へ：旧バージョンのショートカット非表示設定は引き継げません。これは技術的なアップグレードに伴うものです。続行してもよろしいですか？
+de.LegacyUpgradePrompt=Für Benutzer von Version 0.2.0 und älter: Die bisherige Einstellung zum Ausblenden von Verknüpfungen kann nicht übernommen werden. Dies liegt an der technischen Aktualisierung. Möchten Sie fortfahren?
+fr.LegacyUpgradePrompt=Pour les utilisateurs de la version 0.2.0 et antérieures : les anciens paramètres de masquage des raccourcis ne peuvent pas être conservés. Cette mise à niveau technique l'impose. Voulez-vous continuer ?
+es.LegacyUpgradePrompt=Para los usuarios de la versión 0.2.0 y anteriores: la antigua configuración de ocultación de accesos directos no se puede conservar. Esto es obligado por la actualización técnica. ¿Desea continuar?
+ru.LegacyUpgradePrompt=Для пользователей версии 0.2.0 и более ранних: прежние настройки скрытия ярлыков не могут быть перенесены. Это вызвано техническим обновлением. Продолжить?
+ko.LegacyUpgradePrompt=버전 0.2.0 이하 사용자의 이전 바로 가기 숨김 설정은 가져올 수 없습니다. 이는 기술 업그레이드에 따른 것입니다. 계속하시겠습니까?
+pt_BR.LegacyUpgradePrompt=Para usuários da versão 0.2.0 e anteriores, a configuração antiga de ocultação de atalhos não pode ser mantida. Isso decorre da atualização técnica. Deseja continuar?
+it.LegacyUpgradePrompt=Per gli utenti della versione 0.2.0 e precedenti, la precedente configurazione di occultamento dei collegamenti non può essere mantenuta. È una conseguenza dell'aggiornamento tecnico. Continuare?
+
+LegacyUpgradeDeclined=Setup was cancelled. The previous version was left unchanged.
+en.LegacyUpgradeDeclined=Setup was cancelled. The previous version was left unchanged.
+zh_Hans.LegacyUpgradeDeclined=安装已取消，旧版本保持不变。
+zh_Hant.LegacyUpgradeDeclined=安裝已取消，舊版本保持不變。
+ja.LegacyUpgradeDeclined=セットアップはキャンセルされました。旧バージョンは変更されていません。
+de.LegacyUpgradeDeclined=Das Setup wurde abgebrochen. Die vorherige Version bleibt unverändert.
+fr.LegacyUpgradeDeclined=L'installation a été annulée. La version précédente n'a pas été modifiée.
+es.LegacyUpgradeDeclined=La instalación se canceló. La versión anterior no se ha modificado.
+ru.LegacyUpgradeDeclined=Установка отменена. Предыдущая версия осталась без изменений.
+ko.LegacyUpgradeDeclined=설치가 취소되었습니다. 이전 버전은 변경되지 않았습니다.
+pt_BR.LegacyUpgradeDeclined=A instalação foi cancelada. A versão anterior não foi alterada.
+it.LegacyUpgradeDeclined=L'installazione è stata annullata. La versione precedente è rimasta invariata.
+
+LegacyUpgradeFailed=The old version could not be cleaned up completely, so the upgrade was stopped. Your existing installation is unchanged.
+en.LegacyUpgradeFailed=The old version could not be cleaned up completely, so the upgrade was stopped. Your existing installation is unchanged.
+zh_Hans.LegacyUpgradeFailed=旧版本未能完全清理，升级已停止。现有安装保持不变。
+zh_Hant.LegacyUpgradeFailed=舊版本未能完全清理，升級已停止。現有安裝保持不變。
+ja.LegacyUpgradeFailed=旧バージョンを完全にクリーンアップできなかったため、アップグレードを中止しました。現在のインストールはそのままです。
+de.LegacyUpgradeFailed=Die alte Version konnte nicht vollständig bereinigt werden; das Upgrade wurde angehalten. Die vorhandene Installation bleibt unverändert.
+fr.LegacyUpgradeFailed=L'ancienne version n'a pas pu être entièrement nettoyée ; la mise à niveau a été arrêtée. Votre installation actuelle reste inchangée.
+es.LegacyUpgradeFailed=No se pudo limpiar por completo la versión anterior, así que se detuvo la actualización. La instalación existente no ha cambiado.
+ru.LegacyUpgradeFailed=Не удалось полностью удалить старую версию, поэтому обновление остановлено. Текущая установка не изменена.
+ko.LegacyUpgradeFailed=이전 버전을 완전히 정리하지 못해 업그레이드를 중단했습니다. 기존 설치가 그대로 남아 있습니다.
+pt_BR.LegacyUpgradeFailed=Não foi possível limpar completamente a versão anterior, então a atualização foi interrompida. A instalação existente não foi alterada.
+it.LegacyUpgradeFailed=Non è stato possibile rimuovere completamente la versione precedente, quindi l'aggiornamento è stato interrotto. L'installazione esistente è invariata.
+
 ForceClosePrompt=%1 cannot be shut down safely. Force it to close?
 en.ForceClosePrompt=%1 cannot be shut down safely. Force it to close?
 zh_Hans.ForceClosePrompt=无法安全退出 %1，是否强制关闭？
@@ -376,9 +419,89 @@ begin
   end;
 end;
 
+// 0.2.0 and older kept their records in a format this version no longer reads,
+// so an upgrade from one of those is not an ordinary upgrade: the OLD
+// installation has to clean up after itself first. Its uninstaller runs the old
+// exe's --cleanup, which closes the window, stops the watcher, removes the
+// sign-in task and restores every shortcut it hid. All paths come from Inno's
+// own constants ({app}, {uninstallexe}); nothing is hard-coded.
+function IsLegacyInstall(const ExePath: String): Boolean;
+var
+  MS, LS: Cardinal;
+begin
+  Result := False;
+  if not FileExists(ExePath) then Exit;
+  if not GetVersionNumbers(ExePath, MS, LS) then
+  begin
+    Log('Could not read the installed version; treating it as an old installation.');
+    Result := True;
+    Exit;
+  end;
+  // 0.2.0.0 packs as MS = $00000002, LS = $00000000 (see CanStopSafely).
+  Result := (MS < $00000002) or ((MS = $00000002) and (LS = $00000000));
+end;
+
+function RemoveLegacyInstall(const ExePath: String): Boolean;
+var
+  Uninstaller: String;
+  ResultCode: Integer;
+begin
+  Result := False;
+
+  // Preferred: the old installation's own uninstaller, silently. It runs the
+  // old exe's --cleanup before deleting the old files and its registry entry.
+  Uninstaller := ExpandConstant('{uninstallexe}');
+  if (Uninstaller <> '') and FileExists(Uninstaller) then
+  begin
+    Log('Running the old uninstaller: ' + Uninstaller);
+    if Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE,
+            ewWaitUntilTerminated, ResultCode) then
+    begin
+      Log('Old uninstaller exited with code ' + IntToStr(ResultCode) + '.');
+      if ResultCode = 0 then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end
+    else
+      Log('Could not start the old uninstaller.');
+  end;
+
+  // Fallback: the old main program's cleanup hook (the old exe at {app}).
+  if not FileExists(ExePath) then Exit;
+  Log('Falling back to the old --cleanup hook: ' + ExePath);
+  if Exec(ExePath, '--cleanup', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Log('Old --cleanup exited with code ' + IntToStr(ResultCode) + '.');
+    Result := ResultCode = 0;
+  end
+  else
+    Log('Could not start the old --cleanup hook.');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  LegacyExe: String;
 begin
   Result := '';
+  LegacyExe := ExpandConstant('{app}\{#AppExeName}');
+  if IsLegacyInstall(LegacyExe) then
+  begin
+    if not WizardSilent then
+    begin
+      if MsgBox(ExpandConstant('{cm:LegacyUpgradePrompt}'), mbConfirmation, MB_YESNO) <> IDYES then
+      begin
+        Result := ExpandConstant('{cm:LegacyUpgradeDeclined}');
+        Exit;
+      end;
+    end;
+    if not RemoveLegacyInstall(LegacyExe) then
+    begin
+      Result := ExpandConstant('{cm:LegacyUpgradeFailed}');
+      Exit;
+    end;
+  end;
   if not EnsureAppStopped() then
     Result := FmtMessage(ExpandConstant('{cm:StillRunning}'), [ExpandConstant('{cm:AppName}')]);
 end;

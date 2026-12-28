@@ -5,108 +5,125 @@ not listed here, the program does not create it.
 
 ## Where the data lives
 
-| Mode | Directory |
-|---|---|
-| Installed | `%LOCALAPPDATA%\NoUninstallIcon\` |
-| Portable | `<folder containing the exe>\data\` |
+| What | Installed | Portable / `NOUI_DATA_DIR` override |
+|---|---|---|
+| user records, settings | `%LOCALAPPDATA%\NoUninstallIcon\` | `<data dir>\` |
+| machine records | `%ProgramData%\NoUninstallIcon\` | the same `<data dir>\` |
 
-Portable mode is chosen when a file named `portable` sits next to the executable. The
-folder is used in place of `%LOCALAPPDATA%`; if it is not writable the program falls
-back to the user profile and logs nothing, because logging is off by default — the
-fallback is deliberately silent and only affects where the data goes.
+The records are split by the scope of the shortcut they describe:
+
+- **machine records** — for shortcuts under the all-users Start menu
+  (`%ProgramData%\Microsoft\Windows\Start Menu\Programs`), shared by every account;
+- **user records** — for shortcuts in the current user's own Start menu
+  (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
+
+An installed copy keeps the machine records in ProgramData, so every account sees the
+same ownership ("hidden by this tool") for a shortcut that is shared by all accounts.
+A portable copy, and a run with `NOUI_DATA_DIR` set, keep all three files together in
+one self-contained directory: nothing outside it is touched.
+
+Portable mode is chosen when a file named `portable` sits next to the executable. If
+its `data\` is not writable the program falls back to the user profile (and then uses
+the installed layout).
 
 The data directory is created on demand. Nothing is created at start-up just to hold a
 file that would never be written.
 
-## `state.dat`
-
-The single source of truth. Tab-separated, UTF-8, CRLF line endings.
+## The three files
 
 ```
-NOUI1
-S	language	zh-Hans
-S	autostart	watch
-R	<key>	<path>	<originalAttributes>	<desiredHidden>	<displayName>	<target>	<firstSeen>	<lastApplied>
+%LOCALAPPDATA%\NoUninstallIcon\user-records.json       — this user's records
+%ProgramData%\NoUninstallIcon\machine-records.json   — all-users records
+%LOCALAPPDATA%\NoUninstallIcon\settings.json          — this user's settings
 ```
 
-### Header
+All three are UTF-8 JSON, written with two-space indentation and a trailing newline.
+A machine record's file and a user record's file have the same grammar; which file a
+record lives in is what gives it its scope.
 
-`NOUI1` on the first line. A file without it is not parsed.
+`state.dat` from 0.2.0 and earlier is **not read**. It is left where it is, ignored.
 
-### Setting lines (`S`)
+### `user-records.json` / `machine-records.json`
 
-`S <TAB> name <TAB> value`. Two names are used:
+```json
+{
+  "version": 1,
+  "records": [
+    {
+      "path": "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\7-Zip\\7-Zip File Manager.lnk",
+      "desiredHidden": true,
+      "wasHidden": false
+    }
+  ]
+}
+```
 
-| Name | Values |
+A record holds only the criteria:
+
+| Field | Meaning |
 |---|---|
-| `language` | a language code such as `zh-Hans`, or absent to follow the system locale |
-| `autostart` | `off`, `once`, `watch`, `silent` |
+| `path` | the shortcut's absolute path — **the identity of the record**. Compared case-insensitively (as Windows compares paths). A renamed or moved shortcut no longer matches; its old record is an orphan. |
+| `desiredHidden` | `true` if the user wants this shortcut hidden (the watcher re-applies it). |
+| `wasHidden` | whether the file was already hidden **before this tool first touched it**. Restoring puts it back to this state. |
 
-A file without an `autostart` line is rejected as truncated — every state this program
-writes contains one, so its absence means the write was cut short.
+There is no stored key (it is derived from `path` with `NormalizePathKey`), no display
+name, no target, no timestamps and no whole attribute word: those were display data,
+could be re-read from the shortcut, or were never a judgment. A record with fewer
+required fields, or a field of the wrong type, makes the file damaged.
 
-### Record lines (`R`)
+`"records"` is sorted by the normalised path when saved. The file is written even
+when the array is empty. A record exists only for a shortcut this tool has claimed.
 
-Nine tab-separated fields:
+### `settings.json` (per user)
 
-| # | Field | Meaning |
-|---|---|---|
-| 1 | `R` | line type |
-| 2 | key | normalised lower-case full path; the record's identity |
-| 3 | path | the shortcut as it should be opened |
-| 4 | originalAttributes | the attributes **before** this tool first touched the file, in hex |
-| 5 | desiredHidden | `1` if the user wants it hidden, `0` otherwise |
-| 6 | displayName | what the list shows |
-| 7 | target | the shortcut's target (used by "open target location") |
-| 8 | firstSeen | Unix seconds |
-| 9 | lastApplied | Unix seconds; written by the window, not by the watcher |
+```json
+{
+  "version": 1,
+  "language": "zh-Hans",
+  "autostart": "watch",
+  "filter": "hidden"
+}
+```
 
-`originalAttributes` is what makes unhiding safe. If the file was already hidden by
-something else, clearing the checkbox restores that bit instead of making the shortcut
-appear.
+- `language` — a language code; omitted = follow the system UI language.
+- `autostart` — `off`, `once`, `watch` or `silent`.
+- `filter` — `none`, `hidden`, `uninstall` or `user`.
 
-A record line with fewer than nine fields is treated as corruption, not skipped: a
-skipped record would be dropped for good at the next save.
+Missing optional fields take their defaults (`off`, `none`, follow the system).
 
-### Escaping
+### Version and unknown fields
 
-Four characters are escaped in every field, backslash first:
-
-| Character | Written as |
-|---|---|
-| `\` | `\\` |
-| tab | `\t` |
-| newline | `\n` |
-| carriage return | `\r` |
-
-Because of that, a path written by hand needs its backslashes doubled:
-`C:\\Users\\me\\...`. Getting this wrong is the most common way a hand-made test file
-fails to parse.
+`version` is `1` for these files. A reader ignores fields it does not know (a later
+minor version may add some). A file whose `version` is **greater** than the program
+knows is never read and never overwritten: saving is refused for that run (the same
+read-only state as a damaged file). A missing or unknown-lower version is damage.
 
 ### Writing
 
-`Store::Save` never edits the file in place:
+Every file is written the same way, never in place:
 
 1. the document is serialised into a string,
-2. written to `state.dat.<pid>.tmp` and flushed,
-3. the previous `state.dat` is copied to `state.dat.bak` — unless the data that was
-   loaded came from the backup, in which case copying the damaged primary would destroy
-   the only good copy,
-4. the temporary file replaces `state.dat` with `MoveFileEx(..., MOVEFILE_WRITE_THROUGH)`.
+2. written to `<name>.<pid>.tmp` and flushed,
+3. the previous file is copied to `<name>.bak` — unless the data that was loaded came
+   from the backup, in which case copying the damaged primary would destroy the only
+   good copy,
+4. the temporary file replaces the primary with `MoveFileEx(..., MOVEFILE_WRITE_THROUGH)`.
 
-The result is that a reader sees either the old file or the new one, never a half one,
-and that the backup is only replaced by a primary that was known to load.
+`Store::Save` writes `settings.json`, then the two records files. The result is that a
+reader sees either the old file or the new one, never a half one, and that a backup is
+only replaced by a primary that was known to load.
 
 ### Reading
 
-`Store::Load` tries `state.dat`, then `state.dat.bak`. Four outcomes:
+`Store::Load` reads all three files (with the backup fallback for each). For one file:
 
 | Situation | Result |
 |---|---|
-| neither file exists | first run: empty state, writes allowed |
+| neither file exists | first run: empty, writes allowed |
 | the primary parses | normal |
 | the primary fails, the backup parses | recovered, and the backup is protected from being overwritten by the damaged primary |
-| both fail | `readOnly_` is set: `Save` refuses, so neither file is touched |
+| a file is from a newer version | read-only: nothing is written over it |
+| both files fail | `readOnly_` is set: `Save` refuses, so none of the files is touched |
 
 The last case is a deliberate refusal to work rather than a guess. It shows up as a
 program that starts with an empty list and refuses to hide anything, with the reason in
@@ -114,7 +131,7 @@ the log if logging is on.
 
 ## `state.lock`
 
-A zero-byte file next to `state.dat`, created on demand, used for the cross-session
+A zero-byte file next to the user's data, created on demand, used for the cross-session
 byte-range lock described in [architecture.md](architecture.md). It holds no data. It
 is safe to delete while the program is not running; it is never deleted by the program.
 
@@ -131,7 +148,7 @@ other than `0`.
 
 ## `selftest.txt`
 
-Written by `--selftest` next to the state file: what the fixture run did and
+Written by `--selftest` next to the user's data: what the fixture run did and
 `RESULT: ok` or `RESULT: mismatch`. The exit code carries the same verdict.
 
 ## Crash files
@@ -143,7 +160,7 @@ Written by the unhandled-exception filter, independently of logging:
 | `crash-YYYYMMDD-HHMMSS.dmp` | a minidump of the faulting process |
 | `crash.txt` | exception code and the faulting address |
 
-They land in the data directory. In portable mode this is still
+They land in the user data directory. In portable mode this is still
 `%LOCALAPPDATA%\NoUninstallIcon\` — the dump path does not follow the portable marker;
 that is a known inconsistency, not a feature.
 

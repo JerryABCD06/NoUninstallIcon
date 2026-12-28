@@ -4,6 +4,31 @@ Notable changes, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **The records are split by scope and stored as JSON.** Records for shortcuts in the
+  all-users Start menu now live in `%ProgramData%\NoUninstallIcon\machine-records.json`;
+  a user's own shortcuts' records in `%LOCALAPPDATA%\NoUninstallIcon\user-records.json`;
+  the per-user settings (language, autostart mode, filter) in `settings.json`. A
+  portable copy keeps all three in its `data\` directory. A shortcut hidden by one
+  account in the shared menu is now "hidden by this tool" for every account instead of
+  "hidden by another tool".
+- **A record is only its criteria**: `path` (the identity), `desiredHidden` and
+  `wasHidden`. No stored key, display name, target, timestamps or whole attribute
+  word. Each file has a `version` (1); unknown fields are ignored and a file from a
+  newer version is left read-only. The old `state.dat` is not read and not migrated.
+- **Only the active, unlocked session's watcher applies.** Inactive sessions idle (no
+  Apply, file events dropped). On becoming active it reloads the records and catches
+  up once. Session state comes from `WTSConnectState` plus the session lock flag
+  (`WTSSessionInfoEx`).
+- **Upgrading from 0.2.0 or older.** The installer notices the old installation, asks
+  (in every installer language) whether to continue, and on Yes runs the old
+  uninstaller silently — which runs the old exe's `--cleanup`, restoring every
+  shortcut it hid and removing the sign-in task — before installing fresh. Fallback:
+  the old exe's `--cleanup` hook. Paths come from Inno's `{app}`/`{uninstallexe}`.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

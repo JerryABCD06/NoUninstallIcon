@@ -21,7 +21,7 @@
 | 文档 | 内容 |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 两个进程、状态机、共享对象、加锁与对账规则、线程图、模块职责表、两段端到端流程、术语表 |
-| [docs/state-file.md](docs/state-file.md) | 程序写出的每一个文件：`state.dat` 的语法与转义、`state.lock`、日志、崩溃转储，以及**没有**存下来的东西 |
+| [docs/state-file.md](docs/state-file.md) | 程序写出的每一个文件：JSON 记录与设置、`state.lock`、日志、崩溃转储，以及**没有**存下来的东西 |
 | [docs/win32-notes.md](docs/win32-notes.md) | 只在 Windows 上才麻烦的部分：托盘协议版本 4、完整性级别与 UIPI、DPI、DirectComposition 与 Mica、手写命中测试、UI Automation、计划任务的逐项设置 |
 | [docs/build.md](docs/build.md) | 构建、版本号写在哪几处、签名策略、打包、卸载顺序、语言文件格式 |
 | [docs/testing.md](docs/testing.md) | 环境变量、测试模式、自检配方、哪些东西无法在无头会话里验证、一份五分钟手工检查单 |
@@ -105,8 +105,10 @@
 
 | 路径 | 用途 |
 |---|---|
-| `%LOCALAPPDATA%\NoUninstallIcon\state.dat` | 管理记录与设置（制表符分隔、带转义、原子替换） |
-| `%LOCALAPPDATA%\NoUninstallIcon\state.dat.bak` | 上一次保存的副本，主文件损坏时使用 |
+| `%LOCALAPPDATA%\NoUninstallIcon\user-records.json` | 当前用户的记录：每个被管理的用户快捷方式一条 `path`、`desiredHidden`、`wasHidden` |
+| `%ProgramData%\NoUninstallIcon\machine-records.json` | 所有用户开始菜单的记录，所有账户共用（同一套 JSON 语法） |
+| `%LOCALAPPDATA%\NoUninstallIcon\settings.json` | 语言、自启动模式和筛选视图 |
+| `*.json.bak` | 上一次保存的副本，主文件损坏时使用 |
 | `%LOCALAPPDATA%\NoUninstallIcon\state.lock` | 空文件，用于跨会话加锁 |
 | `%LOCALAPPDATA%\NoUninstallIcon\log.txt` | 只有 `--log` 或 `NOUI_LOG=1` 时才写；超过 1 MB 会被删除 |
 | 计划任务 `NoUninstallIcon-AutoHide` | 登录任务，只有用户主动启用时才创建 |
@@ -165,7 +167,7 @@ powershell -File tools\package.ps1        :: 安装包与便携压缩包，未�
 | `--selftest` | 隐藏/恢复一个测试条目并校验各项不变式。 |
 | `--log` | 写 `log.txt`。也会传给它启动的监视进程和提权后的窗口副本。`NOUI_LOG=1` 从环境变量达到同样效果；`NOUI_LOG=0` 保持关闭。 |
 
-监视进程**服从**存储的模式，而不是自己选择模式。模式为 *关闭* 或 *一次* 时它什么都不做直接返回，因为这两种模式的定义就是没有监视进程；只有 *持续监视* 和 *静默监视* 需要它。`--background` 是登录任务运行的那个，`--watch` 是可接受的别名，两者都不会把模式打开：模式在窗口里设置，并存在 `state.dat` 里。
+监视进程**服从**存储的模式，而不是自己选择模式。模式为 *关闭* 或 *一次* 时它什么都不做直接返回，因为这两种模式的定义就是没有监视进程；只有 *持续监视* 和 *静默监视* 需要它。`--background` 是登录任务运行的那个，`--watch` 是可接受的别名，两者都不会把模式打开：模式在窗口里设置，并存在 `settings.json` 里。
 
 `--screenshot`、`--dump` 和 `--selftest` 不请求提权。`--screenshot` 和 `--dump` 不改变任何东西。`--selftest` 会隐藏并恢复一个测试条目，所以运行前把 `NOUI_DATA_DIR` 和 `NOUI_SCAN_ROOT` 指向临时目录。`--capture` 渲染真实窗口，也就意味着它会执行启动对账：同样建议配合临时数据目录使用。
 
@@ -173,7 +175,7 @@ powershell -File tools\package.ps1        :: 安装包与便携压缩包，未�
 
 完整模型（含加锁与对账规则）在 [docs/architecture.md](docs/architecture.md) 里。
 
-持久化的真相只有一份：`state.dat`。其它一切都是从它派生出来的，都可以由它重建。
+持久化的真相是两份 records（`user-records.json`、`machine-records.json`）和 `settings.json`——便携时就是 data 目录下的三份文件。其它一切都是从它们派生出来的，都可以由它们重建。
 
 | 模式 | 登录任务 | 监视进程 | 托盘图标 |
 |---|---|---|---|

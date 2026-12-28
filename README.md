@@ -26,7 +26,7 @@ This README is the overview. The details live in `docs/`; if you are reading the
 | Document | What is in it |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | the processes, the state machine, the shared objects, the locking and reconciliation rules, the threading map, a module-by-module map, two end-to-end walkthroughs and a glossary |
-| [docs/state-file.md](docs/state-file.md) | every file the program writes: `state.dat` grammar and escaping, `state.lock`, the log, crash dumps, what is *not* stored |
+| [docs/state-file.md](docs/state-file.md) | every file the program writes: the JSON records and settings, `state.lock`, the log, crash dumps, what is *not* stored |
 | [docs/win32-notes.md](docs/win32-notes.md) | the parts that are only difficult on Windows: the tray protocol version 4, integrity levels and UIPI, DPI, DirectComposition and Mica, hand-written hit testing, UI Automation, the scheduled task's exact settings |
 | [docs/build.md](docs/build.md) | building, where the version lives, the signing policy, packaging, the uninstall order, the language-file format |
 | [docs/testing.md](docs/testing.md) | the environment variables, the test modes, a self-test recipe, what cannot be checked headlessly, a five-minute manual pass |
@@ -140,9 +140,10 @@ next sign-in.
 
 | Path | Purpose |
 |---|---|
-| `%LOCALAPPDATA%\NoUninstallIcon\state.dat` | Managed records and settings (tab separated, escaped, atomically replaced) |
-| `%LOCALAPPDATA%\NoUninstallIcon\state.dat.bak` | Copy of the previous save, used if the primary file is damaged |
-| `%LOCALAPPDATA%\NoUninstallIcon\state.lock` | Empty file used for the cross-session lock |
+| `%LOCALAPPDATA%\NoUninstallIcon\user-records.json` | This user's records: `path`, `desiredHidden`, `wasHidden` per managed shortcut in the user Start menu |
+| `%ProgramData%\NoUninstallIcon\machine-records.json` | The all-users Start menu's records, shared by every account (same JSON grammar) |
+| `%LOCALAPPDATA%\NoUninstallIcon\settings.json` | Language, autostart mode and filter view |
+| `*.json.bak` | Copy of the previous save, used if the primary file is damaged |
 | `%LOCALAPPDATA%\NoUninstallIcon\log.txt` | Written only with `--log` or `NOUI_LOG=1`; deleted once it passes 1 MB |
 | Task `NoUninstallIcon-AutoHide` | Sign-in task, created only when the user enables it |
 
@@ -224,7 +225,7 @@ The watcher obeys the stored mode, it does not choose it. With the mode set to
 *Off* or *Once* it applies nothing and returns, because those modes are defined as
 having no watcher; only *Watch* and *Silent* want one. `--background` is what the
 sign-in task runs, `--watch` is an accepted alias, and neither switches the mode
-on: the mode is set in the window and stored in `state.dat`.
+on: the mode is set in the window and stored in `settings.json`.
 
 `--screenshot`, `--dump` and `--selftest` do not request elevation. `--screenshot`
 and `--dump` change nothing. `--selftest` hides and unhides a fixture entry, so
@@ -236,7 +237,7 @@ reconciliation: use it with a temporary data directory too.
 
 The full model, including the locking and reconciliation rules, is in [docs/architecture.md](docs/architecture.md).
 
-There is exactly one piece of persisted truth: `state.dat`. Everything else is
+The persisted truth is the two records files (`user-records.json`, `machine-records.json`) and `settings.json` — three files in the portable data directory. Everything else is
 derived from it and can be rebuilt from it.
 
 | Mode | Sign-in task | Watcher process | Tray icon |
