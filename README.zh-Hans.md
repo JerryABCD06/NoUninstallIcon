@@ -26,6 +26,7 @@
 | [docs/build.md](docs/build.md) | 构建、版本号写在哪几处、签名策略、打包、卸载顺序、语言文件格式 |
 | [docs/testing.md](docs/testing.md) | 环境变量、测试模式、自检配方、哪些东西无法在无头会话里验证、一份五分钟手工检查单 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 症状 → 原因 → 怎么查，从"如何打开日志"讲起 |
+| [docs/known-issues.md](docs/known-issues.md) | 未解决问题、已接受的限制，以及仍待验证的项目 |
 | [docs/internals.md](docs/internals.md) | 渲染层：D3D11/D2D/DirectComposition 栈、Mica、Painter、布局常量、显示列表与列表为什么便宜、图标工作线程、离屏渲染 |
 
 ## 它能做什么
