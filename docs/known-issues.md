@@ -62,11 +62,17 @@ Two full watchers (multi-session server or the brief session-switch window) hidi
 same read-only shortcut at once can lose its read-only attribute; the hidden bit is
 idempotent. Accepted, not fixed.
 
+## Verified by hand after the audit
+
+- Installed cross-session cleanup: on 2026-12-28, with three accounts, uninstalling from
+  one account force-closed the copies running in the other two accounts as intended. The
+  same-path enumeration/termination helper was also exercised in one session with
+  `--stop-instances`.
+
 ## Verification still owed
 
-- Installed cross-session cleanup and upgrade after the 2026-12-28 fixes: needs a real
-  two-account run. The same-path process enumeration/termination helper was exercised in
-  one session with `--stop-instances`; it was not run across sessions here.
+- The Setup **upgrade** force-close path (taskkill by image name) was not separately
+  confirmed with a copy running in another account; only the cleanup path was.
 - A standard account's borrowed-shell autostart task: that Task Scheduler accepts the
   B principal registered from A's elevated token and that it actually starts at B's next
   sign-in with the expected (standard) run level.
