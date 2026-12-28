@@ -49,6 +49,9 @@ constexpr wchar_t kIconGlobe[] = L"\uE774";
 constexpr wchar_t kIconInfo[] = L"\uE946";
 constexpr wchar_t kIconFilter[] = L"\uE71C";  // Fluent Filter (the funnel)
 constexpr wchar_t kIconError[] = L"\uE783";   // ErrorBadge (the toast error disc)
+constexpr wchar_t kIconAllUsers[] = L"\uE716";  // Fluent People
+// The "all users" marker sits after the title, like part of the same text line.
+constexpr float kAllUsersIconGap = 6.0f;
 // WinUI InfoBar's own glyphs (Segoe Fluent Icons): the ring-less i / check / error X
 // that are meant to sit on the filled severity disc.
 constexpr wchar_t kIconToastInfo[] = L"\uF13F";
@@ -1411,8 +1414,26 @@ void MainWindow::DrawRow(const Entry& entry, const D2D1_RECT_F& rect, int rowInd
         rightLimit = badge.left - 8.0f;
     }
 
-    D2D1_RECT_F nameRect = Rect(kTextLeft, rect.top + 5.0f, rightLimit, rect.top + 27.0f);
-    painter_.Text(item->displayName, painter_.Format(14.0f, DWRITE_FONT_WEIGHT_NORMAL), nameRect, theme_.text);
+    IDWriteTextFormat* titleFormat = painter_.Format(14.0f, DWRITE_FONT_WEIGHT_NORMAL);
+    IDWriteTextFormat* allUsersFormat = painter_.IconFormat(14.0f);
+    const bool allUsers = item->scope == ShortcutScope::Machine;
+    const float allUsersWidth = allUsers ? painter_.TextWidth(kIconAllUsers, allUsersFormat, 64.0f) : 0.0f;
+    float titleRight = rightLimit;
+    if (allUsers) titleRight = std::max(kTextLeft, rightLimit - (allUsersWidth + kAllUsersIconGap));
+    D2D1_RECT_F nameRect = Rect(kTextLeft, rect.top + 5.0f, titleRight, rect.top + 27.0f);
+    painter_.Text(item->displayName, titleFormat, nameRect, theme_.text);
+    if (allUsers)
+    {
+        // Same font size and the same title rectangle as the text: Segoe Fluent
+        // Icons is designed to sit on the text line without a manual baseline
+        // shift. Reserve room for the marker so long titles trim before it.
+        const float titleWidth =
+            std::min(painter_.TextWidth(item->displayName, titleFormat, 8192.0f), nameRect.right - nameRect.left);
+        const D2D1_RECT_F marker = Rect(nameRect.left + titleWidth + kAllUsersIconGap, nameRect.top,
+                                        nameRect.left + titleWidth + kAllUsersIconGap + allUsersWidth,
+                                        nameRect.bottom);
+        painter_.Text(kIconAllUsers, allUsersFormat, marker, theme_.textDim);
+    }
 
     D2D1_RECT_F subRect = Rect(kTextLeft, rect.top + 27.0f, rightLimit, rect.top + 45.0f);
     painter_.Text(item->target, painter_.Format(11.0f, DWRITE_FONT_WEIGHT_NORMAL), subRect, theme_.textFaint);
@@ -4119,7 +4140,9 @@ void MainWindow::PublishAccessibility(const Layout& layout)
         a11y::SnapshotElement rowElement;
         rowElement.id = a11y::Element::ListRow;
         rowElement.name = rowName;
-        rowElement.help = row->path;
+        rowElement.help = row->scope == ShortcutScope::Machine
+                              ? std::wstring(i18n::T(L"group.allUsers")) + L": " + row->path
+                              : row->path;
         rowElement.bounds = toScreen(rowRect);
         rowElement.controlType = UIA_ListItemControlTypeId;
         rowElement.focused = true;

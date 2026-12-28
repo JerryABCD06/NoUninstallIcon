@@ -39,6 +39,8 @@ This README is the overview. The details live in `docs/`; if you are reading the
 * Lists every `.lnk` and `.url` under the per-user and all-users Start menu trees
   (`FOLDERID_Programs` and `FOLDERID_CommonPrograms`, resolved through the known
   folder API so redirected profiles work).
+* Shortcuts from the **all-users** Start menu carry a small people marker (Fluent
+  `People`) immediately to the right of the title; per-user shortcuts do not.
 * The funnel button next to the search box chooses how the list is grouped: *No
   filter* (one "Shortcuts" group), *Hidden* (已隐藏 / hidden by another tool / other
   shortcuts), *Uninstall entries* (name/target looks like an uninstaller) or *User*

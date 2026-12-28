@@ -50,6 +50,11 @@ Notable changes, newest first. The format follows
   account runs without administrator rights, so its watcher (and `--apply`) applies only
   user-scope records and watches only the user's Start menu. All-users shortcuts still
   need a watcher started by an administrator account.
+- **All-users shortcuts are marked in the list.** A shortcut from the all-users Start menu
+  shows the Fluent `People` glyph (Segoe Fluent Icons `E716`) immediately to the right of
+  its title, at the title's 14 DIP size and in the secondary text colour (`textDim`); the
+  title is trimmed first to leave the 6 DIP gap. The marker is visual only; the row's UIA
+  HelpText now names the "all users" scope for screen readers.
 - **Upgrading from 0.2.0 or older.** The installer notices the old installation, asks
   (in every installer language) whether to continue, and on Yes runs the old
   uninstaller silently — which runs the old exe's `--cleanup`, restoring every
