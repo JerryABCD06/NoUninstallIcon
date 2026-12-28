@@ -64,6 +64,19 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **The first shortcut icons no longer randomly stay blank.** In a fresh process,
+  concurrent first calls to `SHGetFileInfo` are unsafe: three workers starting together
+  left the first batch partly without icons, and later calls could fail too (observed
+  errors 0, 298 and 15106). A plain delay did not help; one serialized call before the
+  workers fanned out did. Every worker now passes through a once-per-process serialized
+  warm-up on the app's own executable before taking queue work. The warm-up runs on a
+  worker so it cannot stall the window, and after it the three workers still load in
+  parallel. Failures still return to the front of the queue for up to three retries and
+  now write a log line; with the warm-up the startup race no longer consumes them.
+- **`--capture` now exits with code 0.** It used to post WM_QUIT with the window still
+  alive, so WM_DESTROY never stopped the icon workers; their joinable threads then made
+  destruction call std::terminate. The capture path now destroys the window, which
+  stops and joins the pool on the normal WM_DESTROY path.
 - **The text I-beam no longer leaks through the clear button or a modal overlay.**
   The cursor now follows the visible, clickable layer: while a query is present the
   clear X's 30 DIP hit area shows the arrow, the rest of the search field stays an
@@ -331,10 +344,6 @@ Notable changes, newest first. The format follows
   was made to sleep 8 s, the 1-worker build completed the bottom-visible icons only after
   the sleep (they finished 0–31 ms after it); the 3-worker build completed them about 0.5 s
   after the slow icon started.
-  A side effect of the pool: when several workers make their first `SHGetFileInfo` call
-  together, some return no icon (deterministically the 2nd and 3rd item of the first batch
-  here), and a failed path was never tried again — the icon stayed blank. Failures are now
-  retried (up to 3 times); the first retry succeeds.
 
 - **The tray menu follows a light/dark switch made after logon.** The watcher is a
   long-running process; `SetPreferredAppMode(AllowDark)` did not pick up a later system

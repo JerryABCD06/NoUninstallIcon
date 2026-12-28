@@ -58,6 +58,19 @@ service) and expects the build in `build\NoUninstallIcon.exe` unless `-Exe` is g
 It restores the pointer position and closes its preview windows afterwards.
 The rule it is testing is described under [The edit cursor](win32-notes.md#the-edit-cursor).
 
+## Icon-loading regression
+
+`tools\test-icon-load.ps1` creates six temporary shortcuts and runs a real `--capture`
+window against them with logging enabled. It checks that the process exits with code 0,
+writes a non-empty PNG, scans the six shortcuts, performs exactly one shell-provider
+warm-up, reports no icon failures, and leaves no crash report. The capture path also
+exercises `WM_DESTROY` stopping and joining the icon pool. It sets
+`NOUI_TEST_SKIP_TASK_RECONCILE=1` and uses temporary data and scan directories.
+
+Like the cursor test, it needs an interactive desktop and expects
+`build\NoUninstallIcon.exe` unless `-Exe` is given. `-KeepTemp` leaves the fixture,
+capture and log behind for inspection.
+
 ## A self-test run
 
 ```bat

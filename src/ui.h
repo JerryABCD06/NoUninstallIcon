@@ -347,6 +347,7 @@ private:
     // during a paint stalls the window while scrolling. A small pool, so one slow
     // shortcut does not hold up every icon behind it.
     std::vector<std::thread> iconThreads_;
+    std::once_flag iconWarmOnce_;
     std::mutex iconMutex_;
     std::condition_variable iconCv_;
     std::deque<std::wstring> iconQueue_;

@@ -1124,7 +1124,10 @@ int App::RunGui(int showCommand)
             Sleep(10);
         }
         CaptureWindowToPng(hwnd, capturePath_);
-        PostQuitMessage(0);
+        // WM_DESTROY stops the icon pool and posts WM_QUIT. Posting WM_QUIT
+        // directly here skipped that teardown, leaving joinable icon threads
+        // for the destructor to terminate on.
+        DestroyWindow(hwnd);
     }
 
     MSG message{};

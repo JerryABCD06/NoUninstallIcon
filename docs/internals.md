@@ -234,16 +234,27 @@ Two things keep a fast scroll from leaving the visible rows without icons:
   two keep going: in a test that made one icon sleep 8 s, the 1-worker build completed the
   bottom-visible icons only after the sleep, the 3-worker build completed them ~0.5 s in.
 
-  The pool brought a failure of its own: when several workers make their first
-  `SHGetFileInfo` call together, some of them come back with no icon (`GetLastError` 0) —
-  on the real Start menu, always the 2nd and 3rd of the first batch (with one worker there
-  were none). A path that failed stayed in `iconRequested_` forever, so the icon stayed
-  blank. Now a failure goes back to the front of the queue and is retried up to
-  `kIconRetries` times; the first retry succeeds.
+  The pool exposed a shell race. `SHGetFileInfo`'s first calls are not safe to run
+  concurrently: on a fresh process, several workers starting together fail in the first
+  batch, and later calls can fail too (`GetLastError` 0, 298 or 15106). A plain 250 ms
+  delay still failed every time. A single serialized call before the concurrent wave is
+  enough: in the fresh-process probe, all 12 unwarmed three-worker runs failed (31 failed
+  calls), while one serialized warm-up followed by 30 three-worker and 15 six-worker runs
+  had no failures.
+
+  Each worker therefore passes through `std::call_once(iconWarmOnce_, ...)` before it
+  touches the queue. The initializer calls `SHGetFileInfo` once for the application's own
+  executable, destroys the `HICON`, and logs the result. The other workers wait in
+  `call_once` until that call completes; the UI thread is never blocked. After the
+  warm-up the three workers run in parallel as before. A failed extraction still goes
+  back to the front of the queue for up to `kIconRetries` retries; each failure logs the
+  path and attempt number. With the warm-up, the startup race no longer reaches those
+  retries.
 
 The cache is keyed by shortcut path and lives for the process. The workers are started
 when the window is created and joined in `WM_DESTROY`; leaving them running past
-destruction would post to a dead HWND.
+destruction would post to a dead HWND. `--capture` destroys its window as well: posting
+`WM_QUIT` directly skipped that join and let thread destruction call `std::terminate`.
 
 Off-screen rendering (`--screenshot`) has no worker, so `IconFor` extracts the icon
 inline when the painter targets an off-screen bitmap. Otherwise every screenshot would

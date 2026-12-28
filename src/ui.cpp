@@ -107,10 +107,25 @@ constexpr size_t kMaxClipboardLength = 4096;
 // meant every icon behind such a shortcut waited with it.
 constexpr int kIconWorkers = 3;
 
-// Retries for a path whose icon extraction came back empty. Several workers
-// calling SHGetFileInfo for the first time together was seen to fail for some of
-// them; the same call succeeds on a second try.
+// Retries for a path whose icon extraction still came back empty. The known
+// concurrent-start shell race is handled by WarmShellIconProvider; this is the
+// safety net for any other transient failure.
 constexpr int kIconRetries = 3;
+
+// The shell icon provider is not safe to initialize from several threads at
+// once. On a fresh process SHGetFileInfo can fail for all but one of the first
+// concurrent callers (GetLastError 0, 298 or 15106) until one call has completed.
+// A serialized warm-up of this executable before the workers take real work
+// closes that window; the worker pool then runs concurrently as before.
+void WarmShellIconProvider()
+{
+    SHFILEINFOW info{};
+    const std::wstring& exePath = GetExePath();
+    const bool gotIcon =
+        SHGetFileInfoW(exePath.c_str(), 0, &info, sizeof(info), SHGFI_ICON | SHGFI_LARGEICON) && info.hIcon;
+    LogLineF(L"icon: shell provider warm-up %s", gotIcon ? L"ok" : L"failed");
+    if (info.hIcon) DestroyIcon(info.hIcon);
+}
 
 
 constexpr wchar_t kAuthorUrl[] = L"https://github.com/JerryABCD06/";
@@ -1735,6 +1750,11 @@ void MainWindow::IconWorkerMain()
     ComPtr<IWICImagingFactory> wic;
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.GetAddressOf()));
 
+    // Exactly one worker makes the first shell call; the others wait here until
+    // it completes. Calling this on the UI thread instead would block the window
+    // behind a cold shell cache.
+    std::call_once(iconWarmOnce_, WarmShellIconProvider);
+
     for (;;)
     {
         std::wstring path;
@@ -1777,12 +1797,18 @@ void MainWindow::IconWorkerMain()
 
         if (!delivered)
         {
-            // SHGetFileInfo occasionally returns no icon — seen when several
-            // workers make their first call together (the 2nd and 3rd of the
-            // first batch). Without a retry iconRequested_ would keep the path
-            // out of the queue for good and the icon would be blank forever.
-            std::lock_guard<std::mutex> guard(iconMutex_);
-            if (++iconFailed_[path] <= kIconRetries) iconQueue_.push_front(path);
+            // Still a safety net for a transient shell or WIC failure (the known
+            // first-call race is warmed up above). iconRequested_ keeps the path
+            // out of new requests, so a path that is not requeued would stay
+            // blank for the rest of the process.
+            int attempts = 0;
+            {
+                std::lock_guard<std::mutex> guard(iconMutex_);
+                attempts = ++iconFailed_[path];
+                if (attempts <= kIconRetries) iconQueue_.push_front(path);
+            }
+            LogLineF(L"icon: failed to load %s (attempt %d, %s)", path.c_str(), attempts,
+                     attempts <= kIconRetries ? L"retrying" : L"giving up");
         }
 
         if (hwnd_) PostMessageW(hwnd_, WM_APP_ICON_READY, 0, 0);
