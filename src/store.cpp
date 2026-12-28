@@ -1,5 +1,6 @@
 #include "store.h"
 
+#include "scanner.h"
 #include "util.h"
 
 #include <algorithm>
@@ -629,6 +630,20 @@ bool Store::Load()
 
     bool anyFailed = false;
 
+    // The path decides the scope; the file a record happened to be in is only
+    // where it was stored. A record found in the wrong file is corrected here
+    // (and written to the right file by the next Save).
+    const auto correctScopes = [](std::vector<StoredRecord>& records) {
+        for (StoredRecord& record : records)
+        {
+            const std::optional<ShortcutScope> actual = StartMenuScopeOfPath(record.path);
+            if (!actual || *actual == record.scope) continue;
+            LogLineF(L"Record is in the wrong records file for its path; using the path's scope: %s",
+                     record.path.c_str());
+            record.scope = *actual;
+        }
+    };
+
     std::vector<StoredRecord> userRecords;
     bool userFailed = false;
     auto parseUser = [&](const std::wstring& content) {
@@ -636,6 +651,7 @@ bool Store::Load()
         const Parsed result = ParseRecordsJson(content, ShortcutScope::User, parsed);
         if (result == Parsed::Future) return 2;
         if (result != Parsed::Ok) return 0;
+        correctScopes(parsed);
         userRecords = std::move(parsed);
         return 1;
     };
@@ -649,6 +665,7 @@ bool Store::Load()
         const Parsed result = ParseRecordsJson(content, ShortcutScope::Machine, parsed);
         if (result == Parsed::Future) return 2;
         if (result != Parsed::Ok) return 0;
+        correctScopes(parsed);
         machineRecords = std::move(parsed);
         return 1;
     };

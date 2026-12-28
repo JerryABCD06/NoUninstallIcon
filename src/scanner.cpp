@@ -281,3 +281,44 @@ void ScanStartMenu(ScanOutcome& outcome)
                                        }),
                         outcome.items.end());
 }
+
+namespace {
+std::wstring KnownStartMenuRoot(REFKNOWNFOLDERID id)
+{
+    PWSTR folder = nullptr;
+    std::wstring result;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &folder)) && folder) result = folder;
+    if (folder) CoTaskMemFree(folder);
+    return result;
+}
+
+bool PathUnderRoot(const std::wstring& key, const std::wstring& root)
+{
+    if (root.empty()) return false;
+    const std::wstring base = NormalizePathKey(root);
+    if (base.empty() || key.size() <= base.size()) return false;
+    if (key.compare(0, base.size(), base) != 0) return false;
+    return key[base.size()] == L'\\' || key[base.size()] == L'/';
+}
+}  // namespace
+
+std::optional<ShortcutScope> StartMenuScopeOfPath(const std::wstring& path)
+{
+    const std::wstring key = NormalizePathKey(path);
+    if (key.empty()) return std::nullopt;
+
+    wchar_t fixture[MAX_PATH]{};
+    const DWORD fixtureLength = GetEnvironmentVariableW(L"NOUI_SCAN_ROOT", fixture, MAX_PATH);
+    if (fixtureLength > 0 && fixtureLength < MAX_PATH)
+    {
+        // The fixture tree is what the scanner calls "User".
+        if (PathUnderRoot(key, fixture)) return ShortcutScope::User;
+        return std::nullopt;
+    }
+
+    static const std::wstring userRoot = KnownStartMenuRoot(FOLDERID_Programs);
+    static const std::wstring machineRoot = KnownStartMenuRoot(FOLDERID_CommonPrograms);
+    if (PathUnderRoot(key, userRoot)) return ShortcutScope::User;
+    if (PathUnderRoot(key, machineRoot)) return ShortcutScope::Machine;
+    return std::nullopt;
+}

@@ -38,8 +38,12 @@ file that would never be written.
 ```
 
 All three are UTF-8 JSON, written with two-space indentation and a trailing newline.
-A machine record's file and a user record's file have the same grammar; which file a
-record lives in is what gives it its scope.
+A machine record's file and a user record's file have the same grammar. The file is
+only where the record is stored: on load the scope is derived again from the path
+(`FOLDERID_Programs` → user, `FOLDERID_CommonPrograms` → machine, the
+`NOUI_SCAN_ROOT` fixture directory counting as the user root). A record found in the
+wrong file is corrected to the path's scope (logged) and the next save moves it
+there. A path under neither root keeps the scope of the file it was read from.
 
 `state.dat` from 0.2.0 and earlier is **not read**. It is left where it is, ignored.
 

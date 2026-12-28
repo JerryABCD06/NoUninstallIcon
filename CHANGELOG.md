@@ -23,6 +23,10 @@ Notable changes, newest first. The format follows
   Apply, file events dropped). On becoming active it reloads the records and catches
   up once. Session state comes from `WTSConnectState` plus the session lock flag
   (`WTSSessionInfoEx`).
+- **A record's scope comes from its path, not from the file it was found in.**
+  `StartMenuScopeOfPath` compares against `FOLDERID_Programs` / `FOLDERID_CommonPrograms`
+  (the NOUI_SCAN_ROOT fixture root counts as user). A record in the wrong records file
+  is corrected on load (logged) and the next save moves it to the right one.
 - **Autostart tasks are per account.** The task is `NoUninstallIcon-AutoHide-<user SID>`
   instead of one fixed name, so a second user enabling autostart no longer overwrites
   the first user's task. Uninstall / Reset removes every account's task and restores
