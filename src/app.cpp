@@ -1003,6 +1003,13 @@ int App::RunRestoreAll()
             restoredPaths.push_back(record.path);
             ++restored;
         }
+        else if (restoreStatus == ApplyStatus::Missing)
+        {
+            // The shortcut file is gone: nothing to restore, and a record for a
+            // path that does not exist is only a stale entry. Forget it.
+            restoredKeys.push_back(record.key);
+            LogLineF(L"  the shortcut no longer exists, dropping its record: %s", record.path.c_str());
+        }
         else if (restoreStatus == ApplyStatus::Failed)
         {
             ++restoreFailed;
@@ -1051,14 +1058,17 @@ int App::RunRestoreAll()
                 restoredHere.push_back(record.path);
                 ++otherRestored;
             }
+            else if (status == ApplyStatus::Missing)
+            {
+                // File gone: drop the record (it is not added to remaining).
+                LogLineF(L"  shortcut no longer exists (other user), dropping its record: %s",
+                         record.path.c_str());
+            }
             else
             {
                 remaining.push_back(record);
-                if (status == ApplyStatus::Failed)
-                {
-                    ++otherFailed;
-                    LogLineF(L"  could not restore (other user): %s", record.path.c_str());
-                }
+                ++otherFailed;
+                LogLineF(L"  could not restore (other user): %s", record.path.c_str());
             }
         }
         if (!WriteRecordsFile(file, remaining))

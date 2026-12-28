@@ -441,6 +441,35 @@ begin
   Result := (MS < $00000002) or ((MS = $00000002) and (LS = $00000000));
 end;
 
+// The previous installation's uninstaller. {uninstallexe} is this Setup's own
+// (not yet installed) uninstaller name and is not usable here; the old Inno
+// uninstaller is {app}\unins000.exe. If that is not there, ask the registry
+// for the UninstallString the old installation registered (same AppId).
+function LegacyUninstallerPath(): String;
+var
+  Value: String;
+  Closing: Integer;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\unins000.exe')) then
+  begin
+    Result := ExpandConstant('{app}\unins000.exe');
+    Exit;
+  end;
+  if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppId}_is1',
+                         'UninstallString', Value) then
+  begin
+    if (Length(Value) > 0) and (Value[1] = '"') then
+    begin
+      Closing := Pos('"', Copy(Value, 2, Length(Value)));
+      if Closing > 0 then Result := Copy(Value, 2, Closing - 1);
+    end
+    else
+      Result := Value;
+    if not FileExists(Result) then Result := '';
+  end;
+end;
+
 function RemoveLegacyInstall(const ExePath: String): Boolean;
 var
   Uninstaller: String;
@@ -450,7 +479,7 @@ begin
 
   // Preferred: the old installation's own uninstaller, silently. It runs the
   // old exe's --cleanup before deleting the old files and its registry entry.
-  Uninstaller := ExpandConstant('{uninstallexe}');
+  Uninstaller := LegacyUninstallerPath();
   if (Uninstaller <> '') and FileExists(Uninstaller) then
   begin
     Log('Running the old uninstaller: ' + Uninstaller);
