@@ -10,4 +10,7 @@ bool IsAutostartInstalled();
 bool ReadAutostartAction(std::wstring& path, std::wstring& arguments);
 bool InstallAutostart(AutostartMode mode);
 bool RemoveAutostart();
+// Removes every account's autostart task (uninstall / Reset). Per-user task
+// names plus the old global name an earlier version used.
+bool RemoveAllAutostartTasks();
 std::wstring AutostartLastError();

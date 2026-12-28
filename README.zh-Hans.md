@@ -111,7 +111,7 @@
 | `*.json.bak` | 上一次保存的副本，主文件损坏时使用 |
 | `%LOCALAPPDATA%\NoUninstallIcon\state.lock` | 空文件，用于跨会话加锁 |
 | `%LOCALAPPDATA%\NoUninstallIcon\log.txt` | 只有 `--log` 或 `NOUI_LOG=1` 时才写；超过 1 MB 会被删除 |
-| 计划任务 `NoUninstallIcon-AutoHide` | 登录任务，只有用户主动启用时才创建 |
+| 计划任务 `NoUninstallIcon-AutoHide-<用户 SID>` | 每个账户一条登录任务，只有该用户主动启用时才创建 |
 
 ## 便携模式
 

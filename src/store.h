@@ -85,3 +85,8 @@ std::wstring UserRecordsFilePath();
 // directory itself for a portable copy or the NOUI_DATA_DIR override.
 std::wstring MachineRecordsFilePath();
 std::wstring SettingsFilePath();
+
+// Reading/writing a records file at an arbitrary path — used by the
+// machine-wide cleanup to reach the other accounts' user-records.json.
+bool ReadRecordsFile(const std::wstring& path, ShortcutScope scope, std::vector<StoredRecord>& records);
+bool WriteRecordsFile(const std::wstring& path, const std::vector<StoredRecord>& records);

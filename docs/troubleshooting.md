@@ -76,7 +76,7 @@ it knows about; a shortcut with no record has to be unhidden by hand in Explorer
   last one that starts wins, which is the same rule the mode itself follows.
 - What is *not* compared is the principal: a task someone has edited to run as another
   user or at another run level is left alone. Remove it
-  (`schtasks /delete /tn NoUninstallIcon-AutoHide /f`) and re-select the mode.
+  (`schtasks /delete /tn NoUninstallIcon-AutoHide-<user SID> /f`) and re-select the mode.
 - `--cleanup` removes it; the uninstaller runs `--cleanup` before deleting the files.
 
 ## "The state file could not be written"

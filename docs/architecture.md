@@ -21,7 +21,7 @@ from that file and can be rebuilt from it.
 | **Window** (`NoUninstallIcon.exe`) | user starts it, it exits when the window closes | the UI, the scheduled task, the decision whether a watcher should exist |
 | **Watcher** (`--background`) | from sign-in (via the task) or started by the window | the tray icon, the file attributes of hidden shortcuts |
 | **Command-line runs** (`--apply`, `--restore`, `--cleanup`, `--dump`, `--selftest`, `--screenshot`, `--capture`) | one shot | whatever the mode does, then exit |
-| **Sign-in task** (`NoUninstallIcon-AutoHide`) | until removed | nothing by itself; it starts one of the above at sign-in |
+| **Sign-in task** (`NoUninstallIcon-AutoHide-<user SID>`, one per account) | until removed | nothing by itself; it starts one of the above at sign-in |
 | **Explorer** | always | paints the tray icon, delivers its clicks |
 
 The window and the watcher are separate processes on purpose; the reasoning and the

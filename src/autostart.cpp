@@ -3,6 +3,7 @@
 #include "util.h"
 
 #include <taskschd.h>
+#include <sddl.h>
 
 #include <mutex>
 
@@ -81,6 +82,42 @@ bool CurrentUser(std::wstring& name)
     return true;
 }
 
+std::wstring CurrentUserSidText()
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+    DWORD needed = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+    std::vector<BYTE> buffer(needed);
+    std::wstring text;
+    if (needed > 0 && GetTokenInformation(token, TokenUser, buffer.data(), needed, &needed))
+    {
+        const TOKEN_USER* user = reinterpret_cast<const TOKEN_USER*>(buffer.data());
+        LPWSTR sidText = nullptr;
+        if (ConvertSidToStringSidW(user->User.Sid, &sidText) && sidText)
+        {
+            text = sidText;
+            LocalFree(sidText);
+        }
+    }
+    CloseHandle(token);
+    return text;
+}
+
+// One task per account. A single fixed name meant a second user enabling the
+// mode overwrote the first user's task (its principal and logon trigger belong
+// to the account that registered it).
+const std::wstring& TaskName()
+{
+    static const std::wstring name = []() {
+        std::wstring result = kTaskName;
+        const std::wstring sid = CurrentUserSidText();
+        if (!sid.empty()) result += L"-" + sid;
+        return result;
+    }();
+    return name;
+}
+
 }  // namespace
 
 std::wstring AutostartLastError()
@@ -99,7 +136,7 @@ bool IsAutostartInstalled()
     if (FAILED(service->GetFolder(root, folder.GetAddressOf()))) return false;
 
     ComPtr<IRegisteredTask> task;
-    Bstr name(kTaskName);
+    Bstr name(TaskName());
     return SUCCEEDED(folder->GetTask(name, task.GetAddressOf()));
 }
 
@@ -116,7 +153,7 @@ bool ReadAutostartAction(std::wstring& path, std::wstring& arguments)
     if (FAILED(service->GetFolder(root, folder.GetAddressOf()))) return false;
 
     ComPtr<IRegisteredTask> task;
-    Bstr name(kTaskName);
+    Bstr name(TaskName());
     if (FAILED(folder->GetTask(name, task.GetAddressOf()))) return false;
 
     ComPtr<ITaskDefinition> definition;
@@ -244,7 +281,7 @@ bool InstallAutostart(AutostartMode mode)
     }
 
     ComPtr<IRegisteredTask> registered;
-    Bstr name(kTaskName);
+    Bstr name(TaskName());
     VARIANT empty;
     VariantInit(&empty);
     HRESULT hr = folder->RegisterTaskDefinition(name, definition.Get(), TASK_CREATE_OR_UPDATE, empty, empty,
@@ -270,7 +307,7 @@ bool RemoveAutostart()
     Bstr root(L"\\");
     if (FAILED(service->GetFolder(root, folder.GetAddressOf()))) return false;
 
-    Bstr name(kTaskName);
+    Bstr name(TaskName());
     HRESULT hr = folder->DeleteTask(name, 0);
     if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND))
     {
@@ -279,4 +316,57 @@ bool RemoveAutostart()
     }
     LogLine(L"Autostart task removed");
     return true;
+}
+
+bool RemoveAllAutostartTasks()
+{
+    // --cleanup / uninstall is machine-wide: every account's task goes, not only
+    // this one. Matches the current per-user names (<kTaskName>-<SID>) and the
+    // old global <kTaskName> an earlier version left behind.
+    ComPtr<ITaskService> service;
+    if (!Connect(service)) return false;
+
+    ComPtr<ITaskFolder> folder;
+    Bstr root(L"\\");
+    if (FAILED(service->GetFolder(root, folder.GetAddressOf()))) return false;
+
+    ComPtr<IRegisteredTaskCollection> tasks;
+    if (FAILED(folder->GetTasks(0, tasks.GetAddressOf()))) return false;
+
+    LONG count = 0;
+    tasks->get_Count(&count);
+    const std::wstring prefix = std::wstring(kTaskName) + L"-";
+    bool ok = true;
+    for (LONG i = 1; i <= count; ++i)
+    {
+        VARIANT index;
+        VariantInit(&index);
+        index.vt = VT_I4;
+        index.lVal = i;
+        ComPtr<IRegisteredTask> task;
+        const HRESULT got = tasks->get_Item(index, task.GetAddressOf());
+        VariantClear(&index);
+        if (FAILED(got) || !task) continue;
+
+        BSTR rawName = nullptr;
+        if (FAILED(task->get_Name(&rawName)) || !rawName) continue;
+        std::wstring name = rawName;
+        SysFreeString(rawName);
+        const std::wstring bare = (!name.empty() && name.front() == L'\\') ? name.substr(1) : name;
+        if (bare == kTaskName || bare.rfind(prefix, 0) == 0)
+        {
+            Bstr deleteName(name.c_str());
+            const HRESULT hr = folder->DeleteTask(deleteName, 0);
+            if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND))
+            {
+                Fail(L"Delete task", hr);
+                ok = false;
+            }
+            else
+            {
+                LogLineF(L"Autostart task removed: %s", name.c_str());
+            }
+        }
+    }
+    return ok;
 }

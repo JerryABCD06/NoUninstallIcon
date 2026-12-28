@@ -23,6 +23,11 @@ Notable changes, newest first. The format follows
   Apply, file events dropped). On becoming active it reloads the records and catches
   up once. Session state comes from `WTSConnectState` plus the session lock flag
   (`WTSSessionInfoEx`).
+- **Autostart tasks are per account.** The task is `NoUninstallIcon-AutoHide-<user SID>`
+  instead of one fixed name, so a second user enabling autostart no longer overwrites
+  the first user's task. Uninstall / Reset removes every account's task and restores
+  the other accounts' `user-records.json` records as well (enumerated from the
+  ProfileList registry key).
 - **Upgrading from 0.2.0 or older.** The installer notices the old installation, asks
   (in every installer language) whether to continue, and on Yes runs the old
   uninstaller silently — which runs the old exe's `--cleanup`, restoring every

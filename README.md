@@ -145,7 +145,7 @@ next sign-in.
 | `%LOCALAPPDATA%\NoUninstallIcon\settings.json` | Language, autostart mode and filter view |
 | `*.json.bak` | Copy of the previous save, used if the primary file is damaged |
 | `%LOCALAPPDATA%\NoUninstallIcon\log.txt` | Written only with `--log` or `NOUI_LOG=1`; deleted once it passes 1 MB |
-| Task `NoUninstallIcon-AutoHide` | Sign-in task, created only when the user enables it |
+| Task `NoUninstallIcon-AutoHide-<user SID>` | Per-account sign-in task, created only when that user enables it |
 
 ## Portable mode
 

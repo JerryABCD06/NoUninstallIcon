@@ -60,7 +60,7 @@ constexpr UINT WM_APP_ICON_READY = WM_APP + 4;
 
 constexpr wchar_t kAppRegKey[] = L"Software\\NoUninstallIcon";
 constexpr wchar_t kAppDataFolder[] = L"NoUninstallIcon";
-constexpr wchar_t kTaskName[] = L"NoUninstallIcon-AutoHide";
+constexpr wchar_t kTaskName[] = L"NoUninstallIcon-AutoHide";  // prefix; the live name is <this>-<user SID>
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20

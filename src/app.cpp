@@ -53,6 +53,49 @@ bool SessionIsActive()
     return true;
 }
 
+// The user-records.json files of the OTHER local accounts. Used by the
+// machine-wide cleanup only: an account's own records are restored by its own
+// tools; uninstall / Reset has to reach the ones nobody is signed in to.
+std::vector<std::wstring> OtherUserRecordFiles()
+{
+    std::vector<std::wstring> files;
+    HKEY list = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList", 0,
+                      KEY_READ, &list) != ERROR_SUCCESS)
+        return files;
+    for (DWORD index = 0;; ++index)
+    {
+        wchar_t sid[256]{};
+        DWORD sidLength = ARRAYSIZE(sid);
+        const LONG result = RegEnumKeyExW(list, index, sid, &sidLength, nullptr, nullptr, nullptr, nullptr);
+        if (result == ERROR_NO_MORE_ITEMS) break;
+        if (result != ERROR_SUCCESS) continue;
+        HKEY key = nullptr;
+        if (RegOpenKeyExW(list, sid, 0, KEY_READ, &key) != ERROR_SUCCESS) continue;
+        wchar_t raw[MAX_PATH * 2]{};
+        DWORD bytes = sizeof(raw);
+        DWORD type = 0;
+        if (RegQueryValueExW(key, L"ProfileImagePath", nullptr, &type, reinterpret_cast<LPBYTE>(raw), &bytes) ==
+                ERROR_SUCCESS &&
+            (type == REG_SZ || type == REG_EXPAND_SZ))
+        {
+            std::wstring profile = raw;
+            if (type == REG_EXPAND_SZ)
+            {
+                wchar_t expanded[MAX_PATH * 2]{};
+                if (ExpandEnvironmentStringsW(profile.c_str(), expanded, ARRAYSIZE(expanded)) > 0)
+                    profile = expanded;
+            }
+            const std::wstring file =
+                profile + L"\\AppData\\Local\\" + kAppDataFolder + L"\\user-records.json";
+            if (PathFileExistsW(file.c_str()) && !EqualsI(file, UserRecordsFilePath())) files.push_back(file);
+        }
+        RegCloseKey(key);
+    }
+    RegCloseKey(list);
+    return files;
+}
+
 }  // namespace
 
 App::~App()
@@ -935,10 +978,60 @@ int App::RunRestoreAll()
         LogLine(L"Restore all could not be recorded, undoing it");
         return 1;
     }
-    LogLineF(L"Restore all finished, %d shortcut(s) restored", restored);
-    if (restoreFailed > 0)
+    // Uninstall / Reset is machine-wide: the other accounts' user records live in
+    // their own profiles' AppData. Restore every one of those too.
+    int otherRestored = 0;
+    int otherFailed = 0;
+    for (const std::wstring& file : OtherUserRecordFiles())
     {
-        LogLineF(L"%d shortcut(s) could not be restored", restoreFailed);
+        std::vector<StoredRecord> records;
+        if (!ReadRecordsFile(file, ShortcutScope::User, records))
+        {
+            LogLineF(L"  cannot read another user's records: %s", file.c_str());
+            ++otherFailed;
+            continue;
+        }
+        std::vector<StoredRecord> remaining;
+        std::vector<std::wstring> restoredHere;
+        for (const StoredRecord& record : records)
+        {
+            const ApplyStatus status = SetShortcutHidden(record.path, record.wasHidden);
+            if (status == ApplyStatus::Ok)
+            {
+                NotifyShellItem(record.path);
+                restoredHere.push_back(record.path);
+                ++otherRestored;
+            }
+            else
+            {
+                remaining.push_back(record);
+                if (status == ApplyStatus::Failed)
+                {
+                    ++otherFailed;
+                    LogLineF(L"  could not restore (other user): %s", record.path.c_str());
+                }
+            }
+        }
+        if (!WriteRecordsFile(file, remaining))
+        {
+            // The file still lists them: put the hidden bit back the way the record
+            // says, instead of leaving a visible shortcut the next apply re-hides.
+            for (const std::wstring& path : restoredHere)
+            {
+                SetShortcutHidden(path, true);
+                NotifyShellItem(path);
+            }
+            LogLineF(L"  could not record the other user's restore: %s", file.c_str());
+            ++otherFailed;
+        }
+    }
+    if (otherRestored > 0)
+        LogLineF(L"Restore all also restored %d shortcut(s) of other users", otherRestored);
+
+    LogLineF(L"Restore all finished, %d shortcut(s) restored", restored);
+    if (restoreFailed > 0 || otherFailed > 0)
+    {
+        LogLineF(L"%d shortcut(s) could not be restored", restoreFailed + otherFailed);
         return 1;
     }
     return 0;
@@ -1068,7 +1161,7 @@ int App::RunCleanup()
         Sleep(100);
     }
 
-    const bool taskRemoved = RemoveAutostart();
+    const bool taskRemoved = RemoveAllAutostartTasks();
     if (!taskRemoved) LogLine(L"cleanup: could not remove the task");
     const int restore = RunRestoreAll();
     // A window that could not be closed still holds a model that could re-hide

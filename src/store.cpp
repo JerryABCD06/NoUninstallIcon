@@ -525,6 +525,22 @@ std::wstring SettingsFilePath()
     return JoinPath(GetDataDir(), L"settings.json");
 }
 
+bool ReadRecordsFile(const std::wstring& path, ShortcutScope scope, std::vector<StoredRecord>& records)
+{
+    std::string raw;
+    if (!ReadWholeFile(path, raw)) return false;
+    return ParseRecordsJson(Widen(raw), scope, records) == Parsed::Ok;
+}
+
+bool WriteRecordsFile(const std::wstring& path, const std::vector<StoredRecord>& records)
+{
+    std::vector<StoredRecord> sorted = records;
+    std::sort(sorted.begin(), sorted.end(),
+              [](const StoredRecord& a, const StoredRecord& b) { return a.key < b.key; });
+    bool loadedFromBackup = false;
+    return WriteStateText(path, BuildRecordsJson(sorted), loadedFromBackup);
+}
+
 namespace {
 constexpr wchar_t kStateMutex[] = L"Local\\NoUninstallIcon.StateFile";
 // A byte-range lock cannot be taken twice by the same process, while the mutex is
