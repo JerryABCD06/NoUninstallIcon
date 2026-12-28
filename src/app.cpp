@@ -6,6 +6,9 @@
 #include "tray.h"
 #include "util.h"
 
+#include <wtsapi32.h>
+
+#include <atomic>
 #include <chrono>
 #include <ctime>
 #include <stop_token>
@@ -14,6 +17,41 @@
 namespace {
 
 constexpr wchar_t kWndClass[] = L"NoUninstallIcon.Watch";
+
+// "Active" for the background watcher means this session owns the user's
+// attention: connected and not locked. A locked session, a disconnected one
+// (fast user switch) or another user's active session makes it false. When a
+// query fails, treat the session as active: a transient WTS error must never
+// silently disable the watcher.
+bool SessionIsActive()
+{
+    DWORD sessionId = 0;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &sessionId)) return true;
+
+    LPWSTR buffer = nullptr;
+    DWORD bytes = 0;
+    if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sessionId, WTSConnectState, &buffer, &bytes) && buffer)
+    {
+        bool active = true;
+        if (bytes >= sizeof(WTS_CONNECTSTATE_CLASS))
+            active = *reinterpret_cast<const WTS_CONNECTSTATE_CLASS*>(buffer) == WTSActive;
+        WTSFreeMemory(buffer);
+        if (!active) return false;
+    }
+
+    // A locked session still reports WTSActive; SessionFlags tells them apart.
+    buffer = nullptr;
+    bytes = 0;
+    if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sessionId, WTSSessionInfoEx, &buffer, &bytes) && buffer &&
+        bytes >= sizeof(WTSINFOEXW))
+    {
+        const WTSINFOEXW* info = reinterpret_cast<const WTSINFOEXW*>(buffer);
+        const bool locked = info->Level == 1 && info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK;
+        WTSFreeMemory(buffer);
+        if (locked) return false;
+    }
+    return true;
+}
 
 }  // namespace
 
@@ -1054,6 +1092,9 @@ int App::RunWatch(bool showTray)
     }
     // Read the mode once, before the worker threads start touching the store.
     const bool initialTray = showTray && store_.Settings().autostart == AutostartMode::Watch;
+    // Only the session the user is actually looking at works. The others idle.
+    std::atomic<bool> sessionActive{SessionIsActive()};
+    LogLineF(L"watcher: session active=%d", sessionActive.load() ? 1 : 0);
 
     {
         StateLock stateGuard;  // the first apply must not overlap a restore
@@ -1070,7 +1111,10 @@ int App::RunWatch(bool showTray)
                 LogLineF(L"watcher: mode %d does not want a watcher, exiting", static_cast<int>(startMode));
                 return 0;
             }
-            ApplyDesired(true);
+            if (sessionActive.load())
+                ApplyDesired(true);
+            else
+                LogLine(L"watcher: session not active, skipping the first apply");
         }
     }
 
@@ -1115,6 +1159,9 @@ int App::RunWatch(bool showTray)
         {
             if (WaitForSingleObject(notification, 400) != WAIT_OBJECT_0) continue;
             std::this_thread::sleep_for(std::chrono::milliseconds(350));
+            // A change while the session is not active is dropped on purpose: the
+            // catch-up apply when it becomes active again covers everything.
+            if (sessionActive.load())
             {
                 std::lock_guard<std::mutex> guard(applyMutex);
                 StateLock stateGuard;  // do not apply while a restore is running
@@ -1186,11 +1233,35 @@ int App::RunWatch(bool showTray)
     while (running)
     {
         const DWORD handleCount = changeEvent ? 1 : 0;
-        const DWORD wait = MsgWaitForMultipleObjects(handleCount, &changeEvent, FALSE, INFINITE, QS_ALLINPUT);
+        // Wake at least once a second to notice lock / unlock / a session switch.
+        const DWORD wait = MsgWaitForMultipleObjects(handleCount, &changeEvent, FALSE, 1000, QS_ALLINPUT);
         if (wait == WAIT_FAILED)
         {
             LogLineF(L"watcher: wait failed err=%lu", GetLastError());
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+        const bool activeNow = SessionIsActive();
+        if (activeNow != sessionActive.exchange(activeNow))
+        {
+            LogLineF(L"watcher: session active=%d", activeNow ? 1 : 0);
+            if (activeNow)
+            {
+                // Coming back: re-read the one record set and catch up once. The
+                // file events dropped while inactive need no replay — ApplyDesired
+                // simply walks the current desired state.
+                std::lock_guard<std::mutex> guard(applyMutex);
+                StateLock stateGuard;
+                if (!stateGuard.held())
+                {
+                    LogLine(L"watcher: state lock busy, skipping the catch-up apply");
+                }
+                else
+                {
+                    store_.Load();
+                    const int caughtUp = ApplyDesired(true);
+                    LogLineF(L"watcher: caught up after becoming active (%d changed)", caughtUp);
+                }
+            }
         }
         if (changeEvent && wait == WAIT_OBJECT_0)
         {
