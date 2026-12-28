@@ -14,6 +14,10 @@ std::wstring Fmt(const wchar_t* format, ...);
 const std::wstring& GetExePath();
 std::wstring GetExeDir();
 std::wstring GetDataDir();
+// Where the all-users shortcuts' records live. ProgramData for an installed
+// copy; the same directory as GetDataDir() for a portable copy (self-contained)
+// and for the NOUI_DATA_DIR test override (so tests never touch ProgramData).
+std::wstring GetMachineDataDir();
 // True when a "portable" marker next to the executable selected the data folder.
 bool IsPortableMode();
 std::wstring JoinPath(const std::wstring& dir, const std::wstring& leaf);

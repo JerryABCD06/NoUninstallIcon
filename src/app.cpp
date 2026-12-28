@@ -15,11 +15,6 @@ namespace {
 
 constexpr wchar_t kWndClass[] = L"NoUninstallIcon.Watch";
 
-long long NowSeconds()
-{
-    return static_cast<long long>(std::time(nullptr));
-}
-
 }  // namespace
 
 App::~App()
@@ -102,8 +97,6 @@ void App::MergeRecords()
         if (ReadAttributes(item.path, nowAttributes))
             item.hiddenOnDisk = (nowAttributes & FILE_ATTRIBUTE_HIDDEN) != 0;
         record->path = item.path;
-        record->displayName = item.displayName;
-        record->target = item.target;
     }
 }
 
@@ -129,12 +122,9 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
         bool created = false;
         if (!record)
         {
-            record = &store_.Ensure(item.key);
+            record = &store_.Ensure(item.key, item.scope);
             record->path = item.path;
-            record->originalAttributes = attributes;
-            record->displayName = item.displayName;
-            record->target = item.target;
-            record->firstSeen = NowSeconds();
+            record->wasHidden = (attributes & FILE_ATTRIBUTE_HIDDEN) != 0;
             created = true;
 
             // Record the intent before touching the file. A crash between the
@@ -155,7 +145,6 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
         if (status == ApplyStatus::Ok)
         {
             record->desiredHidden = true;
-            record->lastApplied = NowSeconds();
             item.managed = true;
             item.desiredHidden = true;
             item.hiddenOnDisk = true;
@@ -204,7 +193,7 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
     else
     {
         StoredRecord* record = store_.Find(item.key);
-        bool originallyHidden = record && (record->originalAttributes & FILE_ATTRIBUTE_HIDDEN) != 0;
+        bool originallyHidden = record && record->wasHidden;
         ApplyStatus status = SetShortcutHidden(item.path, originallyHidden);
         if (status == ApplyStatus::Ok)
         {
@@ -223,7 +212,7 @@ void App::HandleToggle(int itemIndex, bool hidden, bool undoable)
                 // of leaving a visible file that the next apply would hide again.
                 if (!forgotten.key.empty())
                 {
-                    StoredRecord& back = store_.Ensure(forgotten.key);
+                    StoredRecord& back = store_.Ensure(forgotten.key, forgotten.scope);
                     back = forgotten;
                 }
                 SetShortcutHidden(item.path, true);
@@ -267,7 +256,7 @@ void App::HandleRestoreAll()
     std::vector<std::wstring> restoredPaths;
     for (auto& record : store_.Records())
     {
-        bool originallyHidden = (record.originalAttributes & FILE_ATTRIBUTE_HIDDEN) != 0;
+        bool originallyHidden = record.wasHidden;
         if (SetShortcutHidden(record.path, originallyHidden) == ApplyStatus::Ok)
         {
             NotifyShellItem(record.path);
@@ -342,14 +331,11 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
             ShortcutItem& item = model_.items[index];
             if (hide == (item.managed && item.desiredHidden)) continue;
             if (store_.Find(item.key)) continue;
-            StoredRecord& record = store_.Ensure(item.key);
+            StoredRecord& record = store_.Ensure(item.key, item.scope);
             record.path = item.path;
             DWORD attributes = 0;
             ReadAttributes(item.path, attributes);
-            record.originalAttributes = attributes;
-            record.displayName = item.displayName;
-            record.target = item.target;
-            record.firstSeen = NowSeconds();
+            record.wasHidden = (attributes & FILE_ATTRIBUTE_HIDDEN) != 0;
             recordedAny = true;
         }
         if (recordedAny && !store_.Save())
@@ -387,18 +373,14 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
             ReadAttributes(item.path, attributes);
             if (!record)
             {
-                record = &store_.Ensure(item.key);
+                record = &store_.Ensure(item.key, item.scope);
                 record->path = item.path;
-                record->originalAttributes = attributes;
-                record->displayName = item.displayName;
-                record->target = item.target;
-                record->firstSeen = NowSeconds();
+                record->wasHidden = (attributes & FILE_ATTRIBUTE_HIDDEN) != 0;
             }
             const ApplyStatus hideStatus = SetShortcutHidden(item.path, true);
             if (hideStatus == ApplyStatus::Ok)
             {
                 record->desiredHidden = true;
-                record->lastApplied = NowSeconds();
                 item.managed = true;
                 item.desiredHidden = true;
                 item.hiddenOnDisk = true;
@@ -419,7 +401,7 @@ void App::HandleToggleActions(const std::vector<std::pair<int, bool>>& actions)
         else
         {
             StoredRecord* record = store_.Find(item.key);
-            bool originallyHidden = record && (record->originalAttributes & FILE_ATTRIBUTE_HIDDEN) != 0;
+            bool originallyHidden = record && record->wasHidden;
             DWORD beforeAttributes = 0;
             ReadAttributes(item.path, beforeAttributes);  // the state right before this change
             if (SetShortcutHidden(item.path, originallyHidden) == ApplyStatus::Ok)
@@ -607,7 +589,6 @@ int App::ApplyDesired(bool notify, int* failed)
         const ApplyStatus status = SetShortcutHidden(record.path, true);
         if (status == ApplyStatus::Ok)
         {
-            record.lastApplied = NowSeconds();
             if (notify) NotifyShellItem(record.path);
             ++changed;
         }
@@ -884,7 +865,7 @@ int App::RunRestoreAll()
     int restoreFailed = 0;
     for (auto& record : store_.Records())
     {
-        bool originallyHidden = (record.originalAttributes & FILE_ATTRIBUTE_HIDDEN) != 0;
+        bool originallyHidden = record.wasHidden;
         const ApplyStatus restoreStatus = SetShortcutHidden(record.path, originallyHidden);
         if (restoreStatus == ApplyStatus::Ok)
         {

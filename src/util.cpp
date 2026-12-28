@@ -145,6 +145,28 @@ std::wstring GetDataDir()
     return cached;
 }
 
+std::wstring GetMachineDataDir()
+{
+    static const std::wstring cached = []() -> std::wstring {
+        const std::wstring userDir = GetDataDir();
+        // Portable copies and the NOUI_DATA_DIR override keep both record files
+        // in the one self-contained directory: nothing outside it is touched.
+        if (IsPortableMode()) return userDir;
+        wchar_t overridePath[MAX_PATH]{};
+        if (GetEnvironmentVariableW(L"NOUI_DATA_DIR", overridePath, MAX_PATH) > 0) return userDir;
+
+        PWSTR programData = nullptr;
+        std::wstring result;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, KF_FLAG_CREATE, nullptr, &programData)) &&
+            programData)
+            result = std::wstring(programData) + L"\\" + kAppDataFolder;
+        CoTaskMemFree(programData);
+        if (result.empty()) result = userDir;  // no ProgramData: stay with the user directory
+        return result;
+    }();
+    return cached;
+}
+
 std::wstring JoinPath(const std::wstring& dir, const std::wstring& leaf)
 {
     if (dir.empty()) return leaf;

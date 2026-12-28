@@ -2,166 +2,527 @@
 
 #include "util.h"
 
-#include <ctime>
+#include <algorithm>
+#include <cstdlib>
+#include <cwchar>
 
 namespace {
 
-constexpr wchar_t kHeader[] = L"NOUI1";
-constexpr wchar_t kFile[] = L"state.dat";
+constexpr int kSchemaVersion = 1;
 
-std::wstring Escape(const std::wstring& text)
+// ---------------------------------------------------------------------------
+// A small JSON reader. It only has to read the files this program writes (and
+// tolerate fields a later version added), so it is a DOM over the usual JSON
+// values. Unknown members are simply kept and ignored.
+struct JsonValue
+{
+    enum class Type { Null, Bool, Number, String, Array, Object };
+    Type type = Type::Null;
+    bool boolean = false;
+    std::wstring text;  // the string value, or a number as written
+    std::vector<JsonValue> array;
+    std::vector<std::pair<std::wstring, JsonValue>> object;
+
+    const JsonValue* Find(const wchar_t* name) const
+    {
+        for (const auto& member : object)
+            if (member.first == name) return &member.second;
+        return nullptr;
+    }
+};
+
+class JsonReader
+{
+public:
+    explicit JsonReader(const std::wstring& text) : text_(text) {}
+
+    bool Parse(JsonValue& out)
+    {
+        SkipSpace();
+        if (!Value(out)) return false;
+        SkipSpace();
+        return pos_ == text_.size();
+    }
+
+private:
+    const std::wstring& text_;
+    size_t pos_ = 0;
+    int depth_ = 0;
+
+    void SkipSpace()
+    {
+        while (pos_ < text_.size() &&
+               (text_[pos_] == L' ' || text_[pos_] == L'\t' || text_[pos_] == L'\n' || text_[pos_] == L'\r'))
+            ++pos_;
+    }
+
+    bool Literal(const wchar_t* word)
+    {
+        const size_t length = wcslen(word);
+        if (text_.compare(pos_, length, word) != 0) return false;
+        pos_ += length;
+        return true;
+    }
+
+    bool Hex4(unsigned& out)
+    {
+        if (pos_ + 4 > text_.size()) return false;
+        unsigned value = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            const wchar_t c = text_[pos_++];
+            unsigned digit = 0;
+            if (c >= L'0' && c <= L'9') digit = static_cast<unsigned>(c - L'0');
+            else if (c >= L'a' && c <= L'f') digit = static_cast<unsigned>(c - L'a' + 10);
+            else if (c >= L'A' && c <= L'F') digit = static_cast<unsigned>(c - L'A' + 10);
+            else return false;
+            value = value * 16 + digit;
+        }
+        out = value;
+        return true;
+    }
+
+    bool String(std::wstring& out)
+    {
+        if (pos_ >= text_.size() || text_[pos_] != L'"') return false;
+        ++pos_;
+        out.clear();
+        while (pos_ < text_.size())
+        {
+            const wchar_t c = text_[pos_++];
+            if (c == L'"') return true;
+            if (c != L'\\')
+            {
+                if (c < 0x20) return false;
+                out.push_back(c);
+                continue;
+            }
+            if (pos_ >= text_.size()) return false;
+            const wchar_t escape = text_[pos_++];
+            switch (escape)
+            {
+            case L'"': out.push_back(L'"'); break;
+            case L'\\': out.push_back(L'\\'); break;
+            case L'/': out.push_back(L'/'); break;
+            case L'b': out.push_back(L'\b'); break;
+            case L'f': out.push_back(L'\f'); break;
+            case L'n': out.push_back(L'\n'); break;
+            case L'r': out.push_back(L'\r'); break;
+            case L't': out.push_back(L'\t'); break;
+            case L'u':
+            {
+                unsigned code = 0;
+                if (!Hex4(code)) return false;
+                if (code >= 0xD800 && code <= 0xDBFF)
+                {
+                    if (pos_ + 2 > text_.size() || text_[pos_] != L'\\' || text_[pos_ + 1] != L'u') return false;
+                    pos_ += 2;
+                    unsigned low = 0;
+                    if (!Hex4(low) || low < 0xDC00 || low > 0xDFFF) return false;
+                    const unsigned combined = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                    out.push_back(static_cast<wchar_t>(0xD800 + ((combined - 0x10000) >> 10)));
+                    out.push_back(static_cast<wchar_t>(0xDC00 + ((combined - 0x10000) & 0x3FF)));
+                }
+                else
+                {
+                    out.push_back(static_cast<wchar_t>(code));
+                }
+                break;
+            }
+            default: return false;
+            }
+        }
+        return false;
+    }
+
+    bool Value(JsonValue& out)
+    {
+        if (pos_ >= text_.size() || depth_ > 32) return false;
+        const wchar_t c = text_[pos_];
+        if (c == L'{')
+        {
+            ++pos_;
+            ++depth_;
+            out.type = JsonValue::Type::Object;
+            SkipSpace();
+            if (pos_ < text_.size() && text_[pos_] == L'}')
+            {
+                ++pos_;
+                --depth_;
+                return true;
+            }
+            for (;;)
+            {
+                SkipSpace();
+                std::wstring name;
+                if (!String(name)) return false;
+                SkipSpace();
+                if (pos_ >= text_.size() || text_[pos_] != L':') return false;
+                ++pos_;
+                SkipSpace();
+                JsonValue member;
+                if (!Value(member)) return false;
+                out.object.emplace_back(std::move(name), std::move(member));
+                SkipSpace();
+                if (pos_ >= text_.size()) return false;
+                if (text_[pos_] == L',')
+                {
+                    ++pos_;
+                    continue;
+                }
+                if (text_[pos_] == L'}')
+                {
+                    ++pos_;
+                    --depth_;
+                    return true;
+                }
+                return false;
+            }
+        }
+        if (c == L'[')
+        {
+            ++pos_;
+            ++depth_;
+            out.type = JsonValue::Type::Array;
+            SkipSpace();
+            if (pos_ < text_.size() && text_[pos_] == L']')
+            {
+                ++pos_;
+                --depth_;
+                return true;
+            }
+            for (;;)
+            {
+                SkipSpace();
+                JsonValue item;
+                if (!Value(item)) return false;
+                out.array.push_back(std::move(item));
+                SkipSpace();
+                if (pos_ >= text_.size()) return false;
+                if (text_[pos_] == L',')
+                {
+                    ++pos_;
+                    continue;
+                }
+                if (text_[pos_] == L']')
+                {
+                    ++pos_;
+                    --depth_;
+                    return true;
+                }
+                return false;
+            }
+        }
+        if (c == L'"')
+        {
+            out.type = JsonValue::Type::String;
+            return String(out.text);
+        }
+        if (c == L't')
+        {
+            out.type = JsonValue::Type::Bool;
+            out.boolean = true;
+            return Literal(L"true");
+        }
+        if (c == L'f')
+        {
+            out.type = JsonValue::Type::Bool;
+            out.boolean = false;
+            return Literal(L"false");
+        }
+        if (c == L'n')
+        {
+            out.type = JsonValue::Type::Null;
+            return Literal(L"null");
+        }
+        if (c == L'-' || (c >= L'0' && c <= L'9'))
+        {
+            const size_t start = pos_;
+            while (pos_ < text_.size() &&
+                   ((text_[pos_] >= L'0' && text_[pos_] <= L'9') || text_[pos_] == L'-' || text_[pos_] == L'+' ||
+                    text_[pos_] == L'.' || text_[pos_] == L'e' || text_[pos_] == L'E'))
+                ++pos_;
+            out.type = JsonValue::Type::Number;
+            out.text = text_.substr(start, pos_ - start);
+            return true;
+        }
+        return false;
+    }
+};
+
+std::wstring StripBom(std::wstring text)
+{
+    if (!text.empty() && text.front() == 0xFEFF) text.erase(text.begin());
+    return text;
+}
+
+enum class Parsed { Ok, Invalid, Future };
+
+// { "version": 1, "records": [ { "path", "desiredHidden", "wasHidden" }, ... ] }
+Parsed ParseRecordsJson(const std::wstring& content, ShortcutScope scope, std::vector<StoredRecord>& records)
+{
+    JsonValue root;
+    if (!JsonReader(StripBom(content)).Parse(root) || root.type != JsonValue::Type::Object)
+        return Parsed::Invalid;
+
+    const JsonValue* version = root.Find(L"version");
+    if (!version || version->type != JsonValue::Type::Number) return Parsed::Invalid;
+    const long value = wcstol(version->text.c_str(), nullptr, 10);
+    if (value > kSchemaVersion) return Parsed::Future;
+    if (value != kSchemaVersion) return Parsed::Invalid;
+
+    const JsonValue* list = root.Find(L"records");
+    if (!list || list->type != JsonValue::Type::Array) return Parsed::Invalid;
+
+    std::vector<StoredRecord> parsed;
+    parsed.reserve(list->array.size());
+    for (const JsonValue& item : list->array)
+    {
+        if (item.type != JsonValue::Type::Object) return Parsed::Invalid;
+        const JsonValue* path = item.Find(L"path");
+        const JsonValue* desired = item.Find(L"desiredHidden");
+        const JsonValue* was = item.Find(L"wasHidden");
+        if (!path || path->type != JsonValue::Type::String || path->text.empty()) return Parsed::Invalid;
+        if (!desired || desired->type != JsonValue::Type::Bool) return Parsed::Invalid;
+        if (!was || was->type != JsonValue::Type::Bool) return Parsed::Invalid;
+
+        StoredRecord record;
+        record.path = path->text;
+        record.key = NormalizePathKey(record.path);
+        record.desiredHidden = desired->boolean;
+        record.wasHidden = was->boolean;
+        record.scope = scope;
+        parsed.push_back(std::move(record));
+    }
+    records = std::move(parsed);
+    return Parsed::Ok;
+}
+
+// { "version": 1, "language"?: string, "autostart": "...", "filter": "..." }
+Parsed ParseSettingsJson(const std::wstring& content, AppSettings& settings)
+{
+    JsonValue root;
+    if (!JsonReader(StripBom(content)).Parse(root) || root.type != JsonValue::Type::Object)
+        return Parsed::Invalid;
+
+    const JsonValue* version = root.Find(L"version");
+    if (!version || version->type != JsonValue::Type::Number) return Parsed::Invalid;
+    const long value = wcstol(version->text.c_str(), nullptr, 10);
+    if (value > kSchemaVersion) return Parsed::Future;
+    if (value != kSchemaVersion) return Parsed::Invalid;
+
+    AppSettings parsed;
+    if (const JsonValue* language = root.Find(L"language"))
+    {
+        if (language->type == JsonValue::Type::String) parsed.language = language->text;
+        else if (language->type != JsonValue::Type::Null) return Parsed::Invalid;
+    }
+    if (const JsonValue* autostart = root.Find(L"autostart"))
+    {
+        if (autostart->type != JsonValue::Type::String) return Parsed::Invalid;
+        if (autostart->text == L"once") parsed.autostart = AutostartMode::Once;
+        else if (autostart->text == L"watch") parsed.autostart = AutostartMode::Watch;
+        else if (autostart->text == L"silent") parsed.autostart = AutostartMode::Silent;
+        else parsed.autostart = AutostartMode::Off;
+    }
+    if (const JsonValue* filter = root.Find(L"filter"))
+    {
+        if (filter->type != JsonValue::Type::String) return Parsed::Invalid;
+        if (filter->text == L"hidden") parsed.filter = FilterMode::Hidden;
+        else if (filter->text == L"uninstall") parsed.filter = FilterMode::Uninstall;
+        else if (filter->text == L"user") parsed.filter = FilterMode::UserScope;
+        else parsed.filter = FilterMode::None;
+    }
+    settings = parsed;
+    return Parsed::Ok;
+}
+
+std::wstring EscapeJson(const std::wstring& text)
 {
     std::wstring out;
-    out.reserve(text.size());
+    out.reserve(text.size() + 8);
     for (wchar_t ch : text)
     {
         switch (ch)
         {
+        case L'"': out += L"\\\""; break;
         case L'\\': out += L"\\\\"; break;
-        case L'\t': out += L"\\t"; break;
+        case L'\b': out += L"\\b"; break;
+        case L'\f': out += L"\\f"; break;
         case L'\n': out += L"\\n"; break;
         case L'\r': out += L"\\r"; break;
-        default: out.push_back(ch); break;
-        }
-    }
-    return out;
-}
-
-std::wstring Unescape(const std::wstring& text)
-{
-    std::wstring out;
-    out.reserve(text.size());
-    for (size_t i = 0; i < text.size(); ++i)
-    {
-        if (text[i] != L'\\' || i + 1 >= text.size())
-        {
-            out.push_back(text[i]);
-            continue;
-        }
-        wchar_t next = text[++i];
-        switch (next)
-        {
-        case L'\\': out.push_back(L'\\'); break;
-        case L't': out.push_back(L'\t'); break;
-        case L'n': out.push_back(L'\n'); break;
-        case L'r': out.push_back(L'\r'); break;
+        case L'\t': out += L"\\t"; break;
         default:
-            out.push_back(L'\\');
-            out.push_back(next);
+            if (ch < 0x20)
+            {
+                wchar_t buffer[8]{};
+                swprintf_s(buffer, L"\\u%04X", static_cast<unsigned>(ch));
+                out += buffer;
+            }
+            else
+            {
+                out.push_back(ch);
+            }
             break;
         }
     }
     return out;
 }
 
-std::vector<std::wstring> Split(const std::wstring& line, wchar_t separator)
+std::wstring BuildRecordsJson(const std::vector<StoredRecord>& records)
 {
-    std::vector<std::wstring> parts;
-    size_t start = 0;
-    for (;;)
+    if (records.empty()) return L"{\n  \"version\": 1,\n  \"records\": []\n}\n";
+
+    std::wstring out = L"{\n  \"version\": 1,\n  \"records\": [\n";
+    for (size_t i = 0; i < records.size(); ++i)
     {
-        size_t pos = line.find(separator, start);
-        if (pos == std::wstring::npos)
-        {
-            parts.push_back(line.substr(start));
-            break;
-        }
-        parts.push_back(line.substr(start, pos - start));
-        start = pos + 1;
+        const StoredRecord& record = records[i];
+        out += L"    {\n      \"path\": \"";
+        out += EscapeJson(record.path);
+        out += L"\",\n      \"desiredHidden\": ";
+        out += record.desiredHidden ? L"true" : L"false";
+        out += L",\n      \"wasHidden\": ";
+        out += record.wasHidden ? L"true" : L"false";
+        out += L"\n    }";
+        out += (i + 1 == records.size()) ? L"\n" : L",\n";
     }
-    return parts;
+    out += L"  ]\n}\n";
+    return out;
 }
 
-long long ToInt64(const std::wstring& text)
+std::wstring BuildSettingsJson(const AppSettings& settings)
 {
-    return static_cast<long long>(_wcstoi64(text.c_str(), nullptr, 10));
+    std::wstring out = L"{\n  \"version\": 1,\n";
+    if (!settings.language.empty())
+    {
+        out += L"  \"language\": \"";
+        out += EscapeJson(settings.language);
+        out += L"\",\n";
+    }
+    const wchar_t* autostart = L"off";
+    if (settings.autostart == AutostartMode::Once) autostart = L"once";
+    else if (settings.autostart == AutostartMode::Watch) autostart = L"watch";
+    else if (settings.autostart == AutostartMode::Silent) autostart = L"silent";
+    out += L"  \"autostart\": \"";
+    out += autostart;
+    out += L"\",\n";
+
+    const wchar_t* filter = L"none";
+    if (settings.filter == FilterMode::Hidden) filter = L"hidden";
+    else if (settings.filter == FilterMode::Uninstall) filter = L"uninstall";
+    else if (settings.filter == FilterMode::UserScope) filter = L"user";
+    out += L"  \"filter\": \"";
+    out += filter;
+    out += L"\"\n}\n";
+    return out;
 }
 
-DWORD ToHex(const std::wstring& text)
+// Writes one JSON file through a private temp file, the way state.dat used to
+// be written: the backup is only replaced by a primary that was loaded, and the
+// new content is on disk and flushed before the old name is replaced.
+bool WriteStateText(const std::wstring& path, const std::wstring& content, bool& loadedFromBackup)
 {
-    return static_cast<DWORD>(wcstoul(text.c_str(), nullptr, 16));
-}
-
-// Parses one state file. Returns false when the file is missing or damaged so
-// the caller can fall back to the backup copy.
-bool ParseStateFile(const std::wstring& file, std::vector<StoredRecord>& records, AppSettings& settings)
-{
-    std::string raw;
-    bool sawAutostart = false;
-    if (!ReadWholeFile(file, raw)) return false;
-
-    std::wstring content = Widen(raw);
-    if (!content.empty() && content.front() == 0xFEFF) content.erase(content.begin());
-
-    std::vector<std::wstring> lines;
-    size_t start = 0;
-    while (start <= content.size())
+    const std::string bytes = Narrow(content);
+    const std::wstring temp = path + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+    HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
     {
-        size_t end = content.find(L'\n', start);
-        if (end == std::wstring::npos) end = content.size();
-        std::wstring line = content.substr(start, end - start);
-        if (!line.empty() && line.back() == L'\r') line.pop_back();
-        lines.push_back(line);
-        start = end + 1;
+        LogLineF(L"Save failed: cannot create the temp file (err=%lu)", GetLastError());
+        return false;
+    }
+    DWORD written = 0;
+    const BOOL wrote = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+    const BOOL flushed = FlushFileBuffers(file);
+    CloseHandle(file);
+    if (!wrote || !flushed || written != bytes.size())
+    {
+        DeleteFileW(temp.c_str());
+        return false;
     }
 
-    if (lines.empty() || lines[0] != kHeader) return false;
-
-    std::vector<StoredRecord> parsed;
-    AppSettings parsedSettings;
-
-    for (size_t i = 1; i < lines.size(); ++i)
+    if (!loadedFromBackup && PathFileExistsW(path.c_str()))
     {
-        if (lines[i].empty()) continue;
-        auto fields = Split(lines[i], L'\t');
-        if (fields.empty()) continue;
-
-        if (fields[0] == L"S" && fields.size() >= 3)
-        {
-            if (fields[1] == L"autostart") sawAutostart = true;
-            if (fields[1] == L"language") parsedSettings.language = Unescape(fields[2]);
-            else if (fields[1] == L"autostart")
-            {
-                if (fields[2] == L"once") parsedSettings.autostart = AutostartMode::Once;
-                else if (fields[2] == L"watch") parsedSettings.autostart = AutostartMode::Watch;
-    else if (fields[2] == L"silent") parsedSettings.autostart = AutostartMode::Silent;
-                else parsedSettings.autostart = AutostartMode::Off;
-            }
-            else if (fields[1] == L"filter")
-            {
-                if (fields[2] == L"hidden") parsedSettings.filter = FilterMode::Hidden;
-                else if (fields[2] == L"uninstall") parsedSettings.filter = FilterMode::Uninstall;
-                else if (fields[2] == L"user") parsedSettings.filter = FilterMode::UserScope;
-                else parsedSettings.filter = FilterMode::None;
-            }
-            continue;
-        }
-
-        if (fields[0] != L"R") continue;
-        if (fields.size() < 9) return false;  // a damaged record must not be dropped
-        StoredRecord record;
-        record.key = Unescape(fields[1]);
-        record.path = Unescape(fields[2]);
-        record.originalAttributes = ToHex(fields[3]);
-        record.desiredHidden = fields[4] == L"1";
-        record.displayName = Unescape(fields[5]);
-        record.target = Unescape(fields[6]);
-        record.firstSeen = ToInt64(fields[7]);
-        record.lastApplied = ToInt64(fields[8]);
-        if (!record.key.empty() && !record.path.empty()) parsed.push_back(std::move(record));
+        if (!CopyFileW(path.c_str(), (path + L".bak").c_str(), FALSE))
+            LogLineF(L"Backup not refreshed, keeping the old one (err=%lu)", GetLastError());
     }
 
-    if (!sawAutostart) return false;  // a state without its autostart line was cut short
-    records = std::move(parsed);
-    settings = parsedSettings;
+    if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    {
+        DeleteFileW(temp.c_str());
+        return false;
+    }
+    loadedFromBackup = false;
     return true;
+}
+
+// Tries the primary, then its .bak. "Missing" (both absent) is the first run and
+// is not an error. failed=true means: do not write over what is there.
+// parse returns 1 for a good file, 2 for a file from a newer program version
+// (read it never, overwrite it never) and 0 for a damaged one.
+template <typename Parse>
+bool LoadWithBackup(const std::wstring& path, Parse parse, bool& fromBackup, bool& failed)
+{
+    fromBackup = false;
+    failed = false;
+
+    auto tryFile = [&](const std::wstring& file) -> int {
+        std::string raw;
+        if (!ReadWholeFile(file, raw)) return 0;
+        return parse(Widen(raw));
+    };
+
+    if (PathFileExistsW(path.c_str()))
+    {
+        const int primary = tryFile(path);
+        if (primary == 1) return true;
+        if (primary == 2)
+        {
+            failed = true;
+            LogLineF(L"State file is from a newer version; leaving it alone: %s", path.c_str());
+            return false;
+        }
+        const std::wstring backup = path + L".bak";
+        if (PathFileExistsW(backup.c_str()) && tryFile(backup) == 1)
+        {
+            fromBackup = true;
+            LogLineF(L"State file recovered from the backup: %s", path.c_str());
+            return true;
+        }
+        failed = true;
+        LogLineF(L"State file and backup cannot be read: %s", path.c_str());
+        return false;
+    }
+
+    const std::wstring backup = path + L".bak";
+    if (PathFileExistsW(backup.c_str()))
+    {
+        if (tryFile(backup) == 1)
+        {
+            fromBackup = true;
+            LogLineF(L"Recovered the state file from its backup: %s", path.c_str());
+            return true;
+        }
+        failed = true;
+        return false;
+    }
+    return true;  // first run
 }
 
 }  // namespace
 
-std::wstring StateFilePath()
+std::wstring UserRecordsFilePath()
 {
-    return JoinPath(GetDataDir(), kFile);
+    return JoinPath(GetDataDir(), L"user-records.json");
+}
+
+std::wstring MachineRecordsFilePath()
+{
+    return JoinPath(GetMachineDataDir(), L"machine-records.json");
+}
+
+std::wstring SettingsFilePath()
+{
+    return JoinPath(GetDataDir(), L"settings.json");
 }
 
 namespace {
@@ -192,8 +553,8 @@ StateLock::StateLock()
 
     if (gLockDepth++ > 0) return;  // an enclosing transaction already holds the file lock
 
-    // The mutex is per-session, and state.dat is per-user: a second session, or
-    // a portable copy used from another machine, would not be excluded by it.
+    // The mutex is per-session, and the data is per-user: a second session, or a
+    // portable copy used from another machine, would not be excluded by it.
     // A byte-range lock on a file next to the state covers all of those cases.
     const std::wstring lockPath = JoinPath(GetDataDir(), L"state.lock");
     lockFile_ = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE,
@@ -246,42 +607,62 @@ bool Store::Load()
     records_.clear();
     settings_ = AppSettings{};
     readOnly_ = false;
-    loadedFromBackup_ = false;
+    loadedUserFromBackup_ = false;
+    loadedMachineFromBackup_ = false;
+    loadedSettingsFromBackup_ = false;
 
-    std::wstring path = StateFilePath();
-    if (!PathFileExistsW(path.c_str()))
+    bool anyFailed = false;
+
+    std::vector<StoredRecord> userRecords;
+    bool userFailed = false;
+    auto parseUser = [&](const std::wstring& content) {
+        std::vector<StoredRecord> parsed;
+        const Parsed result = ParseRecordsJson(content, ShortcutScope::User, parsed);
+        if (result == Parsed::Future) return 2;
+        if (result != Parsed::Ok) return 0;
+        userRecords = std::move(parsed);
+        return 1;
+    };
+    LoadWithBackup(UserRecordsFilePath(), parseUser, loadedUserFromBackup_, userFailed);
+    anyFailed = anyFailed || userFailed;
+
+    std::vector<StoredRecord> machineRecords;
+    bool machineFailed = false;
+    auto parseMachine = [&](const std::wstring& content) {
+        std::vector<StoredRecord> parsed;
+        const Parsed result = ParseRecordsJson(content, ShortcutScope::Machine, parsed);
+        if (result == Parsed::Future) return 2;
+        if (result != Parsed::Ok) return 0;
+        machineRecords = std::move(parsed);
+        return 1;
+    };
+    LoadWithBackup(MachineRecordsFilePath(), parseMachine, loadedMachineFromBackup_, machineFailed);
+    anyFailed = anyFailed || machineFailed;
+
+    AppSettings parsedSettings;
+    bool settingsFailed = false;
+    auto parseSettings = [&](const std::wstring& content) {
+        AppSettings parsed;
+        const Parsed result = ParseSettingsJson(content, parsed);
+        if (result == Parsed::Future) return 2;
+        if (result != Parsed::Ok) return 0;
+        parsedSettings = parsed;
+        return 1;
+    };
+    LoadWithBackup(SettingsFilePath(), parseSettings, loadedSettingsFromBackup_, settingsFailed);
+    anyFailed = anyFailed || settingsFailed;
+
+    records_ = std::move(userRecords);
+    records_.insert(records_.end(), machineRecords.begin(), machineRecords.end());
+    if (!settingsFailed) settings_ = parsedSettings;
+
+    if (anyFailed)
     {
-        // No primary: a leftover backup is still the only memory of what we hid.
-        if (ParseStateFile(path + L".bak", records_, settings_))
-        {
-            LogLineF(L"Recovered %d record(s) from the backup", static_cast<int>(records_.size()));
-            loadedFromBackup_ = true;
-            return true;
-        }
-        if (PathFileExistsW((path + L".bak").c_str()))
-        {
-            readOnly_ = true;  // the backup is there but unreadable: keep it
-            LogLine(L"A backup exists but cannot be read; leaving both files alone");
-            return false;
-        }
-        return true;  // first run
+        readOnly_ = true;
+        LogLine(L"State files could not be read; leaving every file alone");
+        return false;
     }
-
-    if (ParseStateFile(path, records_, settings_)) return true;
-
-    // The records are the only memory of which shortcuts were hidden, so a
-    // damaged file must not silently erase that knowledge.
-    LogLineF(L"State file is unreadable, trying backup: %s", path.c_str());
-    if (ParseStateFile(path + L".bak", records_, settings_))
-    {
-        LogLineF(L"Recovered %d record(s) from backup", static_cast<int>(records_.size()));
-        loadedFromBackup_ = true;
-        return true;
-    }
-
-    readOnly_ = true;
-    LogLine(L"State file and backup are both unreadable; leaving the file alone");
-    return false;
+    return true;
 }
 
 bool Store::Save()
@@ -293,72 +674,23 @@ bool Store::Save()
     }
 
     if (!EnsureDirectory(GetDataDir())) return false;
+    if (!EnsureDirectory(GetMachineDataDir())) return false;
 
-    std::wstring output;
-    output += kHeader;
-    output += L"\r\n";
-
-    if (!settings_.language.empty()) output += L"S\tlanguage\t" + Escape(settings_.language) + L"\r\n";
-
-    const wchar_t* mode = L"off";
-    if (settings_.autostart == AutostartMode::Once) mode = L"once";
-    else if (settings_.autostart == AutostartMode::Watch) mode = L"watch";
-    else if (settings_.autostart == AutostartMode::Silent) mode = L"silent";
-    output += std::wstring(L"S\tautostart\t") + mode + L"\r\n";
-
-    const wchar_t* filterName = L"none";
-    if (settings_.filter == FilterMode::Hidden) filterName = L"hidden";
-    else if (settings_.filter == FilterMode::Uninstall) filterName = L"uninstall";
-    else if (settings_.filter == FilterMode::UserScope) filterName = L"user";
-    output += std::wstring(L"S\tfilter\t") + filterName + L"\r\n";
-
-    for (const auto& record : records_)
+    std::vector<StoredRecord> userRecords;
+    std::vector<StoredRecord> machineRecords;
+    for (const StoredRecord& record : records_)
     {
-        wchar_t attributes[16]{};
-        swprintf_s(attributes, L"%08X", record.originalAttributes);
-        output += L"R\t" + Escape(record.key) + L"\t" + Escape(record.path) + L"\t" + attributes + L"\t" +
-                  (record.desiredHidden ? L"1" : L"0") + L"\t" + Escape(record.displayName) + L"\t" +
-                  Escape(record.target) + L"\t" + std::to_wstring(record.firstSeen) + L"\t" +
-                  std::to_wstring(record.lastApplied) + L"\r\n";
+        if (record.scope == ShortcutScope::Machine) machineRecords.push_back(record);
+        else userRecords.push_back(record);
     }
+    const auto byKey = [](const StoredRecord& a, const StoredRecord& b) { return a.key < b.key; };
+    std::sort(userRecords.begin(), userRecords.end(), byKey);
+    std::sort(machineRecords.begin(), machineRecords.end(), byKey);
 
-    std::wstring path = StateFilePath();
-
-    // Write the new content to a private temp file and flush it before touching
-    // the old copy: the backup must never be replaced by data we have not
-    // managed to store yet, or a failed write leaves nothing behind.
-    const std::wstring temp = path + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
-    const std::string bytes = Narrow(output);
-    HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-    {
-        LogLineF(L"Save failed: cannot create the temp file (err=%lu)", GetLastError());
+    if (!WriteStateText(SettingsFilePath(), BuildSettingsJson(settings_), loadedSettingsFromBackup_)) return false;
+    if (!WriteStateText(MachineRecordsFilePath(), BuildRecordsJson(machineRecords), loadedMachineFromBackup_))
         return false;
-    }
-    DWORD written = 0;
-    const BOOL wrote = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
-    const BOOL flushed = FlushFileBuffers(file);
-    CloseHandle(file);
-    if (!wrote || !flushed || written != bytes.size())
-    {
-        DeleteFileW(temp.c_str());
-        return false;
-    }
-
-    // Only demote a primary we actually loaded: if the good data came from the
-    // backup, copying the damaged primary over it would destroy the last copy.
-    if (!loadedFromBackup_ && PathFileExistsW(path.c_str()))
-    {
-        if (!CopyFileW(path.c_str(), (path + L".bak").c_str(), FALSE))
-            LogLineF(L"Backup not refreshed, keeping the old one (err=%lu)", GetLastError());
-    }
-
-    if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    {
-        DeleteFileW(temp.c_str());
-        return false;
-    }
-    loadedFromBackup_ = false;
+    if (!WriteStateText(UserRecordsFilePath(), BuildRecordsJson(userRecords), loadedUserFromBackup_)) return false;
     return true;
 }
 
@@ -376,12 +708,12 @@ const StoredRecord* Store::Find(const std::wstring& key) const
     return nullptr;
 }
 
-StoredRecord& Store::Ensure(const std::wstring& key)
+StoredRecord& Store::Ensure(const std::wstring& key, ShortcutScope scope)
 {
     if (StoredRecord* existing = Find(key)) return *existing;
     StoredRecord record;
     record.key = key;
-    record.firstSeen = static_cast<long long>(time(nullptr));
+    record.scope = scope;
     records_.push_back(std::move(record));
     return records_.back();
 }
