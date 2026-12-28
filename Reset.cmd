@@ -2,14 +2,15 @@
 rem ---------------------------------------------------------------------------
 rem  Reset - undo everything this program did
 rem
-rem  Restores every shortcut the program hid, putting back the attributes it
-rem  found, removes the sign-in tasks, stops the background watcher and deletes
-rem  the program's data for every account. The program files stay where they are;
-rem  this is the portable build's equivalent of uninstalling.
+rem  Restores every shortcut recorded in this copy's data folder, putting back
+rem  the attributes it found, stops the background watcher, removes this
+rem  account's sign-in task and deletes the data folder beside the program. The
+rem  program files stay where they are; this is the portable build's equivalent
+rem  of uninstalling.
 rem
 rem  Elevation is required: the shortcuts being restored can live under
-rem  %ProgramData%, and the sign-in task is machine-wide. The script asks for it
-rem  once, then reports what the program returned.
+rem  %ProgramData%, and removing the sign-in task may need it. The script asks
+rem  for it once, then reports what the program returned.
 rem ---------------------------------------------------------------------------
 setlocal
 set "EXE=%~dp0NoUninstallIcon.exe"
@@ -24,7 +25,7 @@ if not exist "%EXE%" (
 )
 
 echo.
-echo   Restoring every hidden shortcut and removing the sign-in task...
+echo   Restoring the shortcuts recorded in this copy and removing this account's sign-in task...
 echo   A permission prompt may appear.
 echo.
 
@@ -34,9 +35,9 @@ set "RESULT=%ERRORLEVEL%"
 
 echo.
 if "%RESULT%"=="0" (
-    echo   Done. Every shortcut is back to the attributes it had before this
-    echo   program touched it, no sign-in task remains and the data of every
-    echo   account has been removed.
+    echo   Done. The shortcuts recorded in this copy are back to the attributes
+    echo   they had before this program touched them, this account's sign-in
+    echo   task is gone and this copy's data folder has been removed.
     echo.
     echo   The program files are still in this folder. Delete the folder to
     echo   remove them.

@@ -30,11 +30,17 @@ exercised in a temporary directory.
 | `--dump <txt>` | scans and writes the classification, twice: raw and in display order |
 | `--selftest` | hides and unhides a fixture entry and verifies the invariants |
 | `--crash-test` | faults on purpose, to exercise the crash handler |
+| `--stop-instances` | test helper: force-stops other processes running this exact executable (across sessions), then exits; it changes no mode, task or data |
 
 `--screenshot` never shows a window and is safe on a build server, provided the data
 directory is temporary. `--capture` and `--preview` run the start-up reconciliation, so a
 temporary data directory is required unless you want them to touch the task and the
 watcher.
+
+The installed cleanup's cross-session stop cannot be exercised from one session: use two
+logged-on accounts (with one switched away) and run `--cleanup` while both have a copy.
+`--stop-instances` drives the same process-enumeration/termination helper by hand; it
+changes no mode, task or data.
 
 ## A self-test run
 

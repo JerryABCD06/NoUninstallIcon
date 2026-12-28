@@ -159,11 +159,15 @@ instead of failing.
 
 `NOUI_DATA_DIR` overrides both choices and is what the tests use.
 
-The archive also carries `Reset.cmd`. Run it to undo everything the program did —
-every hidden shortcut gets its original attributes back, the sign-in task is removed and
-the watcher stops — without deleting the program. It asks for elevation once, because
-shortcuts under `%ProgramData%` and the scheduled task need it. This is the portable
-equivalent of uninstalling: the folder itself is yours to delete afterwards.
+A portable copy's `data` folder is **not split per Windows account**. Use one copy for
+one account; an installed copy next to a portable one, or several portable copies, is
+not supported — they share the session IPC names and the per-account sign-in task name.
+
+The archive also carries `Reset.cmd`. Run it to restore the shortcuts recorded in this
+copy's `data` folder, stop the background watcher, remove this account's sign-in task and
+delete that data folder — without deleting the program. It asks for elevation once,
+because shortcuts under `%ProgramData%` and the sign-in task may need it. This is the
+portable equivalent of uninstalling: the folder itself is yours to delete afterwards.
 
 The sign-in task stores an absolute path, so enabling automatic hiding while running
 from a removable drive will break once the drive letter changes.
@@ -203,9 +207,10 @@ theme, offers all eleven languages the program has, and shows the product name i
 language chosen for the install. It adds no "uninstall" shortcut to the Start menu:
 that menu is what this program cleans up. Use *Settings → Apps* to remove the product.
 The uninstaller runs
-`NoUninstallIcon.exe --cleanup` first, which removes every account's sign-in task, gives every
-managed shortcut its original attributes back (including records in other accounts'
-profiles), then deletes the data files of every account.
+`NoUninstallIcon.exe --cleanup` first, which closes every running copy (including copies
+in other sessions), removes every account's sign-in task, gives every managed shortcut its
+original attributes back (including records in other accounts' profiles), then deletes
+the data files of every account.
 
 ## Command line
 
@@ -215,14 +220,18 @@ profiles), then deletes the data files of every account.
 | `--apply` | Apply the stored list silently and exit (used by the sign-in task). |
 | `--watch`, `--background` | Run the watcher: apply once, then watch both Start menu trees and re-apply on change. Owns the tray icon when the stored mode wants one. |
 | `--background --no-tray` | Same, and never shows an icon whatever the mode says. |
-| `--restore` | Restore every managed shortcut and forget them. |
-| `--cleanup` | Remove every account's sign-in task, `--restore` (other accounts' records included), then delete every account's data directory (used by the uninstaller and Reset.cmd). A portable copy clears only its own data directory and this account's task. |
+| `--restore` | Restore every managed shortcut and forget them. In an installed copy this also restores the other accounts' `user-records.json` records, so run it elevated; a record whose shortcut file is gone is dropped. |
+| `--cleanup` | Installed copy: stop every running copy of this executable (other sessions included), remove every account's sign-in task, `--restore` (other accounts' records included), then delete every account's data directory (used by the uninstaller). A portable copy stops its session's watcher, removes only this account's task and clears only its own data directory (used by `Reset.cmd`). |
 | `--stop-watcher` | Ask a running watcher to leave, without touching the stored mode (used by the installer before it replaces the executable). |
 | `--screenshot <png> [--theme light\|dark] [--about]` | Off-screen render of the window, for testing. |
 | `--capture <png>` | Show the real window, grab it to PNG, exit. |
 | `--dump <txt>` | Scan and write a classification report. |
 | `--selftest` | Hide/unhide a fixture entry and verify the invariants. |
 | `--log` | Write `log.txt`. Also passed to a watcher this run starts, and to the elevated copy of the window. `NOUI_LOG=1` does the same from the environment; `NOUI_LOG=0` keeps it off. |
+
+The window's **Restore all** is narrower than the `--restore` command: it handles this
+account's user records plus the shared all-users records, not other accounts' user
+records. The command in an installed copy also reaches the other accounts' user records.
 
 The watcher obeys the stored mode, it does not choose it. With the mode set to
 *Off* or *Once* it applies nothing and returns, because those modes are defined as

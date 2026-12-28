@@ -22,6 +22,12 @@ same ownership ("hidden by this tool") for a shortcut that is shared by all acco
 A portable copy, and a run with `NOUI_DATA_DIR` set, keep all three files together in
 one self-contained directory: nothing outside it is touched.
 
+A portable data directory belongs to the **copy**, not to a Windows account: if several
+accounts start the same portable copy, its settings and user records are shared. One
+portable copy is intended for one account. Multiple portable copies, or an installed copy
+next to a portable one, are not isolated: the session IPC names and the per-account
+sign-in task name are shared. This is a documented limit, not a supported mode.
+
 Portable mode is chosen when a file named `portable` sits next to the executable. If
 its `data\` is not writable the program falls back to the user profile (and then uses
 the installed layout).

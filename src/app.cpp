@@ -6,6 +6,7 @@
 #include "tray.h"
 #include "util.h"
 
+#include <tlhelp32.h>
 #include <wtsapi32.h>
 
 #include <algorithm>
@@ -178,9 +179,106 @@ std::vector<std::wstring> OtherUserRecordFiles()
     for (const std::wstring& dir : OtherUserDataDirs())
     {
         const std::wstring file = JoinPath(dir, L"user-records.json");
-        if (PathFileExistsW(file.c_str())) files.push_back(file);
+        // Include a backup-only file too: the reader will then fail loudly instead
+        // of treating the account as empty and letting cleanup delete its only copy.
+        if (PathFileExistsW(file.c_str()) || PathFileExistsW((file + L".bak").c_str())) files.push_back(file);
     }
     return files;
+}
+
+// Stops every other process running this exact executable, in any session.
+// The session-local watcher mutex and mode event cannot reach another account's
+// session, so the installed machine-wide cleanup needs this before it removes
+// tasks and restores shortcuts. Only the installed cleanup calls it; a portable
+// copy keeps its own-account boundary by design.
+bool TerminateOtherInstances(int& terminated, int& remaining)
+{
+    terminated = 0;
+    remaining = 0;
+    const std::wstring selfPath = GetExePath();
+    if (selfPath.empty()) return false;
+    const DWORD selfPid = GetCurrentProcessId();
+
+    // Another user's high-integrity instance can require this to open and stop.
+    HANDLE token = nullptr;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
+    {
+        LUID luid{};
+        if (LookupPrivilegeValueW(nullptr, SE_DEBUG_NAME, &luid))
+        {
+            TOKEN_PRIVILEGES privileges{};
+            privileges.PrivilegeCount = 1;
+            privileges.Privileges[0].Luid = luid;
+            privileges.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            SetLastError(ERROR_SUCCESS);
+            if (!AdjustTokenPrivileges(token, FALSE, &privileges, 0, nullptr, nullptr) ||
+                GetLastError() != ERROR_SUCCESS)
+                LogLineF(L"instances: could not enable SeDebugPrivilege (err=%lu)", GetLastError());
+        }
+        CloseHandle(token);
+    }
+
+    const auto collect = [&](std::vector<DWORD>& pids) -> bool {
+        pids.clear();
+        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snapshot == INVALID_HANDLE_VALUE)
+        {
+            LogLineF(L"instances: cannot enumerate processes (err=%lu)", GetLastError());
+            return false;
+        }
+        PROCESSENTRY32W entry{};
+        entry.dwSize = sizeof(entry);
+        if (!Process32FirstW(snapshot, &entry))
+        {
+            const DWORD error = GetLastError();
+            CloseHandle(snapshot);
+            LogLineF(L"instances: process enumeration failed (err=%lu)", error);
+            return false;
+        }
+        do
+        {
+            if (entry.th32ProcessID == selfPid) continue;
+            HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+            if (!process) continue;
+            wchar_t image[MAX_PATH * 2]{};
+            DWORD imageLength = ARRAYSIZE(image);
+            const bool same = QueryFullProcessImageNameW(process, 0, image, &imageLength) &&
+                              EqualsI(image, selfPath);
+            CloseHandle(process);
+            if (same) pids.push_back(entry.th32ProcessID);
+        } while (Process32NextW(snapshot, &entry));
+        CloseHandle(snapshot);
+        return true;
+    };
+
+    std::vector<DWORD> others;
+    if (!collect(others)) return false;
+    for (const DWORD pid : others)
+    {
+        HANDLE process = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+        if (!process)
+        {
+            LogLineF(L"instances: cannot open other instance %lu (err=%lu)", pid, GetLastError());
+            continue;
+        }
+        if (TerminateProcess(process, 1))
+        {
+            WaitForSingleObject(process, 3000);
+            ++terminated;
+            LogLineF(L"instances: stopped other instance %lu", pid);
+        }
+        else
+        {
+            LogLineF(L"instances: could not stop instance %lu (err=%lu)", pid, GetLastError());
+        }
+        CloseHandle(process);
+    }
+
+    std::vector<DWORD> left;
+    if (!collect(left)) return false;
+    remaining = static_cast<int>(left.size());
+    if (remaining > 0) LogLineF(L"instances: %d other instance(s) are still running", remaining);
+    return remaining == 0;
 }
 }  // namespace
 
@@ -1273,15 +1371,52 @@ int App::RunCleanup()
     }
 
     session::Publish(static_cast<int>(AutostartMode::Off));
-    for (int tick = 0; tick < 40; ++tick)
+    bool watcherGone = false;
+    for (int tick = 0; tick < 40 && !watcherGone; ++tick)
     {
         HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, BackgroundMutexName().c_str());
-        if (!slot) break;
-        CloseHandle(slot);
-        Sleep(100);
+        if (!slot)
+        {
+            watcherGone = true;
+        }
+        else
+        {
+            CloseHandle(slot);
+            Sleep(100);
+        }
+    }
+    if (!watcherGone)
+    {
+        HANDLE slot = OpenMutexW(SYNCHRONIZE, FALSE, BackgroundMutexName().c_str());
+        if (!slot)
+            watcherGone = true;
+        else
+            CloseHandle(slot);
+    }
+    if (!watcherGone)
+    {
+        // Do not go on to delete the state while a watcher could still re-hide a
+        // shortcut from the records in its memory.
+        LogLine(L"cleanup: the watcher is still running; leaving tasks, data and shortcuts alone");
+        return 1;
     }
 
     const bool selfContained = UsesSelfContainedData();
+    if (!selfContained)
+    {
+        // Installed cleanup is machine-wide; a copy in another signed-in session
+        // cannot see the session-local Off publish or the background mutex. Stop
+        // it now so it cannot keep the exe mapped or write its state back.
+        int terminated = 0;
+        int remaining = 0;
+        if (!TerminateOtherInstances(terminated, remaining))
+        {
+            LogLineF(L"cleanup: could not stop %d other running instance(s); leaving tasks, data and shortcuts alone",
+                     remaining);
+            return 1;
+        }
+        if (terminated > 0) LogLineF(L"cleanup: stopped %d other running instance(s)", terminated);
+    }
     // An installed copy is machine-wide and clears every account's task; a
     // portable copy only ever made a task for this account.
     const bool taskRemoved = selfContained ? RemoveAutostart() : RemoveAllAutostartTasks();
@@ -1640,4 +1775,13 @@ int App::RunStopWatcher()
 
     LogLine(L"stop: the watcher was still running after 4 seconds");
     return 1;
+}
+
+int App::RunStopInstances()
+{
+    int terminated = 0;
+    int remaining = 0;
+    const bool stopped = TerminateOtherInstances(terminated, remaining);
+    LogLineF(L"stop instances: stopped=%d remaining=%d", terminated, remaining);
+    return stopped ? 0 : 1;
 }

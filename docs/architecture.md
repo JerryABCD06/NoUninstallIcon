@@ -135,6 +135,11 @@ could not be written.
 The broadcast carries the **mode only**. The records are too large to send and are read
 from disk by whoever needs them.
 
+These names are session-local. Installed cleanup and Setup therefore cannot signal a
+copy in another signed-in session with them: they also find and terminate running
+copies by executable path/image name. A portable copy keeps its per-session boundary by
+design; multiple copies are not isolated (see state-file.md).
+
 Two details matter:
 
 - The event is **manual-reset**, and the reader clears it *before* reading the mode.
@@ -156,7 +161,7 @@ Nothing polls. Things are put right when one of these happens:
 | Watcher start-up | watcher | exits at once if the stored mode is Off or Once |
 | `TaskbarCreated` | watcher | re-adds the icon after Explorer restarts, but only when it should be visible |
 | Tray *Quit* | watcher | closes the window first, then exits; the mode is left alone |
-| Uninstall | `--cleanup` | closes the window, publishes Off, waits for the watcher, removes every account's task, restores every record (other accounts' user records included), then deletes every account's data directory |
+| Uninstall | `--cleanup` | closes this session's window, publishes Off, requires the current-session watcher to leave, terminates copies in other sessions (installed mode), removes every account's task, restores every record (other accounts' user records included), then deletes every account's data directory; Setup also force-closes other running copies before replacing the executable |
 
 The rules these follow:
 

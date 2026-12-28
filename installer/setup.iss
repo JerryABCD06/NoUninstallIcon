@@ -393,7 +393,14 @@ begin
   CloseAppWindow();
 
   if not AppStillRunning() then
+  begin
+    // The mutex and window checks only see this session. Another signed-in
+    // account may still have a copy; close every remaining copy by image name
+    // before Setup replaces the executable. taskkill sees all sessions.
+    Log('No copy is running in this session; closing any copy in other sessions.');
+    ForceCloseRunningCopies();
     Exit;
+  end;
 
   if WizardSilent then
   begin

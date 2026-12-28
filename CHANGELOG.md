@@ -66,6 +66,21 @@ Notable changes, newest first. The format follows
   per-session "elevation in progress" mutex across the UAC wait, so further clicks while
   the prompt is up leave quietly instead of raising more prompts. The mutex is released
   after an answer or when the launcher dies (`WAIT_ABANDONED` is treated as ownership).
+- **Uninstall / Setup stop running copies in other sessions too.** Installed `--cleanup`
+  now terminates other processes running the same executable path (enabling
+  `SeDebugPrivilege` when available) before removing tasks and restoring shortcuts; if
+  any remain, it fails without touching tasks, records or data. Setup force-closes any
+  copy still running after the session-local graceful stop and window close. The
+  session-local mutex and mode event alone cannot reach another account's session.
+- **Cleanup requires the current-session watcher to have actually left.** After publishing
+  Off it now verifies the background mutex is gone; if the watcher is still there it
+  returns failure and leaves tasks, records and data alone instead of deleting the state
+  while a watcher could still re-hide shortcuts.
+- **Cleanup no longer silently skips a backup-only user-records file.** If another
+  account's `user-records.json` is gone but its `.bak` exists, the old path dropped that
+  profile from the restore pass and could delete the backup with the data directory. It
+  now reports the unreadable records and preserves the data; that account's own launch
+  can recover the backup.
 
 ### Known limitations
 
@@ -81,6 +96,12 @@ Notable changes, newest first. The format follows
   full watchers on the same shortcut (multi-session server, or the brief session-switch
   window), which is not a desktop scenario. Accepted and not fixed.
   See `docs/architecture.md`, "Transactions: the state lock".
+- **Portable copies are per folder, not per Windows account, and multiple copies are not
+  isolated.** A portable copy's settings and user records are shared by every account
+  that runs that copy; settings saved in Watch mode are read at another account's GUI
+  startup. Running an installed copy beside a portable one, or several portable copies,
+  shares the session IPC names and the per-account sign-in task name. One portable copy
+  is intended for one account, and only one copy per account/session is supported.
 
 ## [0.2.0] - 2026-12-24
 

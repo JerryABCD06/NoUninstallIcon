@@ -27,6 +27,8 @@ public:
     int RunWatch(bool showTray = true);
     // Asks a running watcher to leave, without writing anything to disk.
     int RunStopWatcher();
+    // Test helper: stops other processes running this exact executable.
+    int RunStopInstances();
     void SetCapturePath(const std::wstring& path) { capturePath_ = path; }
     void SetAboutOpen(bool open) { window_.SetAboutOpen(open); }
     void SetPreviewQuery(const std::wstring& text) { window_.SetPreviewQuery(text); }
