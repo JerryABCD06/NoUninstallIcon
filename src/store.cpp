@@ -706,6 +706,12 @@ bool Store::Save()
         return false;
     }
 
+    // The state lock around this call is per account, while machine-records.json is
+    // shared. Accepted limitation, not a bug to fix casually: two accounts saving at
+    // the same time could lose an all-users record; a desktop has only one active
+    // interactive session, and watchers never call Save. See docs/architecture.md,
+    // "Transactions: the state lock".
+
     if (!EnsureDirectory(GetDataDir())) return false;
     if (!EnsureDirectory(GetMachineDataDir())) return false;
 

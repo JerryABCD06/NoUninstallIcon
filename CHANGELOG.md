@@ -56,6 +56,21 @@ Notable changes, newest first. The format follows
   shortcut it hid and removing the sign-in task — before installing fresh. Fallback:
   the old exe's `--cleanup` hook. Paths come from Inno's `{app}`/`{uninstallexe}`.
 
+### Known limitations
+
+- **No cross-account write lock for `machine-records.json`.** `Store::Save()` rewrites
+  all three files and the state lock is per account, so two accounts saving at the same
+  moment could let the later save drop an all-users record the other just wrote. This
+  is accepted and not fixed: a desktop has only one active interactive session at a
+  time, so records cannot be changed from two accounts at once, and watcher processes
+  never save (so a watcher-vs-watcher race cannot cause it). Files are still written
+  atomically; the cost would be a lost record, not a damaged file.
+- **Two full watchers hiding the same read-only all-users shortcut at once** can lose
+  its read-only attribute; the hidden state is still correct. This needs two active
+  full watchers on the same shortcut (multi-session server, or the brief session-switch
+  window), which is not a desktop scenario. Accepted and not fixed.
+  See `docs/architecture.md`, "Transactions: the state lock".
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

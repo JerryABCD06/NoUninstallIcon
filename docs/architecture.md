@@ -67,15 +67,29 @@ file, so a shortcut that someone else hid stays hidden.
 ## Transactions: the state lock
 
 Every load → modify → save sequence holds `StateLock` (`src/store.h`), otherwise two
-processes rewriting the whole file would erase each other's work. It has two levels:
+processes rewriting a file would erase each other's work. It has two levels:
 
 | Level | Object | Scope | Wait |
 |---|---|---|---|
 | session | mutex `Local\NoUninstallIcon.StateFile` | this logon session | 2.5 s |
-| machine | byte-range lock on `<data>\state.lock` | every session and every machine sharing the file | 25 × 100 ms |
+| files | byte-range lock on `<user data>\state.lock` | every session and every machine sharing that data directory | 25 × 100 ms |
 
-The named mutex alone is not enough: it is per session, while `state.dat` is per user
-and, in portable mode, can live on a share.
+The named mutex alone is not enough: it is per session, while the per-user files
+(`user-records.json`, `settings.json`) are per user and, in portable mode, can live
+on a share. The file lock covers only that per-user data directory.
+
+**Accepted limitation: `machine-records.json` has no cross-account write lock.**
+`Store::Save()` rewrites all three files, and the lock above is per account. Two
+accounts whose windows both save at the same time could therefore let the later save
+drop an all-users record the other just wrote. This is not fixed by decision: a
+desktop has only one active interactive session at a time, so its records cannot be
+changed from two accounts simultaneously, and watcher processes never save
+(`ApplyDesired` deliberately does not), so watcher-vs-watcher cannot trigger it. Each
+file is still written atomically (temp file + replace), so the cost would be a lost
+record, not a damaged file. Two full watchers hiding the same read-only all-users
+shortcut at once can likewise lose its read-only bit; the hidden bit itself is
+idempotent. That requires two active full watchers on the same shortcut (a
+multi-session server, or the brief session-switch window), not a desktop scenario.
 
 Three rules make the lock safe to use:
 
