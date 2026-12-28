@@ -3,6 +3,7 @@ lang.code=fr
 lang.system=Système
 
 app.title=Pas besoin d'icône de désinstallation
+dialog.standard_autostart=Avec un compte standard, seuls les raccourcis de l’utilisateur actuel ({0}) peuvent être surveillés. Pour surveiller les raccourcis de tous les utilisateurs, passez à un compte administrateur.
 app.subtitle=Masquer les raccourcis du menu Démarrer
 
 search.placeholder=Rechercher un nom ou un chemin

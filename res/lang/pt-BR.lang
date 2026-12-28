@@ -3,6 +3,7 @@ lang.code=pt-BR
 lang.system=Sistema
 
 app.title=Não preciso do ícone de desinstalação
+dialog.standard_autostart=Com uma conta padrão, só é possível monitorar atalhos do usuário atual ({0}). Para monitorar atalhos de todos os usuários, mude para uma conta de administrador.
 app.subtitle=Ocultar atalhos do menu Iniciar
 
 search.placeholder=Pesquisar nome ou caminho

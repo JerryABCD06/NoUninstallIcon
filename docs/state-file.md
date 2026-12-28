@@ -29,6 +29,27 @@ the installed layout).
 The data directory is created on demand. Nothing is created at start-up just to hold a
 file that would never be written.
 
+### A standard account that elevated with an administrator's password
+
+The per-user identity follows the **user logged on to the session**, not the user SID in
+the process token. When a standard account answers UAC with an administrator's password,
+the process token is the administrator's (`runas` starts the program under those
+credentials), but the session is still the standard account's. In that case
+`EffectiveUser()` marks the process as *borrowed* and the per-user pieces follow the
+session user:
+
+- `%LOCALAPPDATA%\NoUninstallIcon` (user records, settings, log) is the session user's;
+- the scanned user Start menu is the session user's profile's Start menu;
+- the sign-in task is `NoUninstallIcon-AutoHide-<session user SID>` and its principal
+  and logon trigger are the session user.
+
+Machine records in ProgramData and the all-users Start menu stay shared by every account.
+The task created for a standard user runs with a standard token, so its watcher has no
+rights over all-users shortcuts: it applies only user-scope records, watches only the
+user's Start menu, and `--apply` skips machine records. Enabling automatic hiding in a
+borrowed-token session first shows a confirmation; Cancel leaves the mode unchanged.
+The same user-scope limit applies to any watcher or `--apply` run without elevation.
+
 ## The three files
 
 ```

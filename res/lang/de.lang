@@ -3,6 +3,7 @@ lang.code=de
 lang.system=Systemsprache
 
 app.title=Keine Deinstallations-Symbole
+dialog.standard_autostart=Mit einem Standardkonto können nur Verknüpfungen des aktuellen Benutzers ({0}) überwacht werden. Um Verknüpfungen für alle Benutzer zu überwachen, wechseln Sie bitte zu einem Administratorkonto.
 app.subtitle=Verknüpfungen aus dem Startmenü ausblenden
 
 search.placeholder=Name oder Pfad suchen

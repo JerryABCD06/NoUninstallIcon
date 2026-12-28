@@ -69,6 +69,12 @@ These need a real desktop and were verified by hand only:
 - real `SetFileAttributesW` outcomes for the all-users Start menu, which depend on the
   machine's ACLs;
 - a Task Scheduler run for a domain or Microsoft account.
+- a standard account that enters an administrator's password at UAC (the process token
+  is the administrator, the session user is the standard account): that the data,
+  scanned Start menu and prompt use the session user, and that the task registered for
+  the standard user actually starts at that user's next sign-in;
+- that such a task, run with the standard user's own token, reaches only user-scope
+  records and never the all-users Start menu.
 
 Anything that depends on these should be verified by hand before a release.
 

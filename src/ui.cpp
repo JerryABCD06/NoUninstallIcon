@@ -1219,6 +1219,9 @@ const std::wstring& MainWindow::CurrentUserDisplayName() const
 {
     // 全名 (display name) of the signed-in account; the SAM name is the fallback.
     static const std::wstring name = [] {
+        // Borrowed administrator token: the list shows the session user's own
+        // shortcuts, so label the group with that user, not the token's owner.
+        if (EffectiveUser().borrowed && !EffectiveUser().userName.empty()) return EffectiveUser().userName;
         wchar_t buffer[256]{};
         ULONG size = static_cast<ULONG>(std::size(buffer));
         if (GetUserNameExW(NameDisplay, buffer, &size) && buffer[0] != L'\0') return std::wstring(buffer);

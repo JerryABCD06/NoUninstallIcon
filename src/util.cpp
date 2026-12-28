@@ -4,6 +4,8 @@
 #include <share.h>
 #include <sys/stat.h>
 #include <shlobj.h>
+#include <sddl.h>
+#include <wtsapi32.h>
 #include <uxtheme.h>
 
 std::wstring Widen(std::string_view text)
@@ -100,7 +102,144 @@ bool DirectoryIsWritable(const std::wstring& directory)
 
 bool gPortable = false;
 
+std::wstring SidToText(PSID sid)
+{
+    LPWSTR text = nullptr;
+    std::wstring result;
+    if (ConvertSidToStringSidW(sid, &text) && text)
+    {
+        result = text;
+        LocalFree(text);
+    }
+    return result;
+}
+
+std::wstring ProfileDirForSid(const std::wstring& sid)
+{
+    const std::wstring key = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + sid;
+    HKEY handle = nullptr;
+    std::wstring result;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_READ, &handle) == ERROR_SUCCESS)
+    {
+        wchar_t value[MAX_PATH * 2]{};
+        DWORD bytes = sizeof(value);
+        DWORD type = 0;
+        if (RegQueryValueExW(handle, L"ProfileImagePath", nullptr, &type, reinterpret_cast<LPBYTE>(value), &bytes) ==
+                ERROR_SUCCESS &&
+            (type == REG_SZ || type == REG_EXPAND_SZ))
+        {
+            result = value;
+            if (type == REG_EXPAND_SZ)
+            {
+                wchar_t expanded[MAX_PATH * 2]{};
+                if (ExpandEnvironmentStringsW(value, expanded, ARRAYSIZE(expanded)) > 0) result = expanded;
+            }
+        }
+        RegCloseKey(handle);
+    }
+    return result;
+}
+
 }  // namespace
+
+const EffectiveUserInfo& EffectiveUser()
+{
+    static const EffectiveUserInfo cached = []() {
+        EffectiveUserInfo info;
+
+        // --- the process token's user ---
+        HANDLE token = nullptr;
+        if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+        {
+            DWORD needed = 0;
+            GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+            std::vector<BYTE> buffer(needed);
+            if (needed > 0 && GetTokenInformation(token, TokenUser, buffer.data(), needed, &needed))
+            {
+                const TOKEN_USER* tokenUser = reinterpret_cast<const TOKEN_USER*>(buffer.data());
+                info.tokenSid = SidToText(tokenUser->User.Sid);
+                wchar_t name[256]{};
+                wchar_t domain[256]{};
+                DWORD nameLength = ARRAYSIZE(name);
+                DWORD domainLength = ARRAYSIZE(domain);
+                SID_NAME_USE use = SidTypeUnknown;
+                if (LookupAccountSidW(nullptr, tokenUser->User.Sid, name, &nameLength, domain, &domainLength, &use))
+                {
+                    info.account = (domain[0] != L'\0' ? std::wstring(domain) + L"\\" : L"") + name;
+                    info.userName = name;
+                }
+            }
+            CloseHandle(token);
+        }
+
+        // --- the user logged on to this session ---
+        DWORD sessionId = 0;
+        if (ProcessIdToSessionId(GetCurrentProcessId(), &sessionId))
+        {
+            LPWSTR nameBuffer = nullptr;
+            DWORD nameBytes = 0;
+            if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sessionId, WTSUserName, &nameBuffer, &nameBytes) &&
+                nameBuffer && nameBuffer[0] != L'\0')
+            {
+                const std::wstring sessionUser = nameBuffer;
+                WTSFreeMemory(nameBuffer);
+                LPWSTR domainBuffer = nullptr;
+                DWORD domainBytes = 0;
+                std::wstring sessionDomain;
+                if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sessionId, WTSDomainName, &domainBuffer,
+                                                &domainBytes) &&
+                    domainBuffer)
+                {
+                    sessionDomain = domainBuffer;
+                    WTSFreeMemory(domainBuffer);
+                }
+                const std::wstring lookup =
+                    sessionDomain.empty() ? sessionUser : sessionDomain + L"\\" + sessionUser;
+                BYTE sidBuffer[SECURITY_MAX_SID_SIZE]{};
+                DWORD sidLength = sizeof(sidBuffer);
+                wchar_t domain[256]{};
+                DWORD domainLength = ARRAYSIZE(domain);
+                SID_NAME_USE use = SidTypeUnknown;
+                if (LookupAccountNameW(nullptr, lookup.c_str(), sidBuffer, &sidLength, domain, &domainLength, &use))
+                {
+                    info.sessionSid = SidToText(sidBuffer);
+                    if (!info.sessionSid.empty() && !info.tokenSid.empty() && info.sessionSid != info.tokenSid)
+                    {
+                        info.borrowed = true;
+                        info.sid = info.sessionSid;
+                        info.account = lookup;
+                        info.userName = sessionUser;
+                        info.profileDir = ProfileDirForSid(info.sessionSid);
+                    }
+                }
+            }
+            else if (nameBuffer)
+            {
+                WTSFreeMemory(nameBuffer);
+            }
+        }
+
+        if (!info.borrowed) info.sid = info.tokenSid;
+        return info;
+    }();
+    return cached;
+}
+
+namespace {
+}  // namespace
+
+std::wstring EffectiveUserStartMenuRoot()
+{
+    const EffectiveUserInfo& user = EffectiveUser();
+    if (user.borrowed && !user.profileDir.empty())
+        return user.profileDir + L"\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
+    PWSTR folder = nullptr;
+    std::wstring result;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Programs, KF_FLAG_DEFAULT, nullptr, &folder)) && folder)
+        result = folder;
+    if (folder) CoTaskMemFree(folder);
+    return result;
+}
 
 bool IsPortableMode()
 {
@@ -132,6 +271,13 @@ std::wstring GetDataDir()
             }
             // Read-only location (for example a CD): fall through to the profile.
         }
+
+        // 2.5 A standard account that elevated with another account's credentials
+        // ("borrowed shell"): per-user data belongs to the user logged on to this
+        // session, not to the administrator who lent the token. GetDataDir is
+        // only reached here when neither an override nor portable applies.
+        if (EffectiveUser().borrowed && !EffectiveUser().profileDir.empty())
+            return EffectiveUser().profileDir + L"\\AppData\\Local\\" + kAppDataFolder;
 
         // 3. Default: per-user application data.
         PWSTR localAppData = nullptr;

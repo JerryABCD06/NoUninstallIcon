@@ -3,6 +3,7 @@ lang.code=ja
 lang.system=システムに合わせる
 
 app.title=アンインストールアイコンは不要
+dialog.standard_autostart=標準ユーザー アカウントでは、現在のユーザー（{0}）のショートカットのみを監視できます。すべてのユーザー向けのショートカットを監視するには、管理者アカウントに切り替えてください。
 app.subtitle=スタートメニューのショートカットを隠します
 
 search.placeholder=名前またはパスを検索

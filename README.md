@@ -86,6 +86,8 @@ The mode dropdown is the "hide automatically" switch:
 | Keep watching | runs `--background`: re-applies when the Start menu changes, and shows a tray icon |
 | Watch (no tray icon) | the same, without the icon |
 
+**Standard accounts:** when a standard account starts the program by entering an administrator's password at UAC, the program still treats that standard account as the owner of its settings and user records (the user logged on to the session, not the administrator in the process token). The first time automatic hiding is enabled there, a confirmation says that a standard account's sign-in task runs without administrator rights and can only watch shortcuts belonging to the current user; switch to an administrator account to watch all-users shortcuts. Choosing Cancel leaves the mode off.
+
 The language dropdown lists **System** — follow the Windows display language — followed by
 every embedded language. Choosing one applies immediately and is remembered.
 

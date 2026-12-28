@@ -3,6 +3,7 @@ lang.code=zh-Hans
 lang.system=跟随系统
 
 app.title=我不需要卸载图标
+dialog.standard_autostart=对于标准账户，仅能监视属于当前用户（{0}）的快捷方式。如果想要监视面向所有用户的快捷方式，请切换到一个管理员账户。
 app.subtitle=隐藏开始菜单中的快捷方式
 
 search.placeholder=搜索名称或路径

@@ -3,6 +3,7 @@ lang.code=en
 lang.system=System
 
 app.title=No Uninstall Icon
+dialog.standard_autostart=For a standard account, only shortcuts belonging to the current user ({0}) can be monitored. To monitor shortcuts for all users, please switch to an administrator account.
 app.subtitle=Hide shortcuts from the Start menu
 
 search.placeholder=Search name or path

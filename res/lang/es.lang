@@ -3,6 +3,7 @@ lang.code=es
 lang.system=Sistema
 
 app.title=No necesito el icono de desinstalación
+dialog.standard_autostart=Con una cuenta estándar, solo se pueden supervisar los accesos directos del usuario actual ({0}). Para supervisar los accesos directos de todos los usuarios, cambie a una cuenta de administrador.
 app.subtitle=Ocultar accesos directos del menú Inicio
 
 search.placeholder=Buscar nombre o ruta

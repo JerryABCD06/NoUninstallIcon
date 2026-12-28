@@ -191,6 +191,15 @@ void EnumerateDirectory(const std::wstring& directory, ShortcutScope scope, int 
     FindClose(search);
 }
 
+std::wstring KnownStartMenuRoot(REFKNOWNFOLDERID id)
+{
+    PWSTR folder = nullptr;
+    std::wstring result;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &folder)) && folder) result = folder;
+    if (folder) CoTaskMemFree(folder);
+    return result;
+}
+
 }  // namespace
 
 bool LooksLikeUninstall(const std::wstring& displayName, const std::wstring& target, const std::wstring& arguments)
@@ -247,11 +256,6 @@ void ScanStartMenu(ScanOutcome& outcome)
     outcome.items.clear();
     outcome.skipped = 0;
 
-    struct Root
-    {
-        KNOWNFOLDERID id;
-        ShortcutScope scope;
-    };
     // NOUI_SCAN_ROOT points the scanner at a fixture folder for tests.
     wchar_t fixture[MAX_PATH]{};
     DWORD fixtureLength = GetEnvironmentVariableW(L"NOUI_SCAN_ROOT", fixture, MAX_PATH);
@@ -261,18 +265,12 @@ void ScanStartMenu(ScanOutcome& outcome)
         return;
     }
 
-    const Root roots[] = {{FOLDERID_Programs, ShortcutScope::User}, {FOLDERID_CommonPrograms, ShortcutScope::Machine}};
-
     std::wstring selfPath = NormalizePathKey(GetExePath());
 
-    for (const Root& root : roots)
-    {
-        PWSTR folder = nullptr;
-        if (FAILED(SHGetKnownFolderPath(root.id, KF_FLAG_DEFAULT, nullptr, &folder)) || !folder) continue;
-        std::wstring path = folder;
-        CoTaskMemFree(folder);
-        EnumerateDirectory(path, root.scope, 0, outcome);
-    }
+    const std::wstring userRoot = EffectiveUserStartMenuRoot();
+    if (!userRoot.empty()) EnumerateDirectory(userRoot, ShortcutScope::User, 0, outcome);
+    const std::wstring machineRoot = KnownStartMenuRoot(FOLDERID_CommonPrograms);
+    if (!machineRoot.empty()) EnumerateDirectory(machineRoot, ShortcutScope::Machine, 0, outcome);
 
     // Never let the tool hide its own shortcut.
     outcome.items.erase(std::remove_if(outcome.items.begin(), outcome.items.end(),
@@ -283,15 +281,6 @@ void ScanStartMenu(ScanOutcome& outcome)
 }
 
 namespace {
-std::wstring KnownStartMenuRoot(REFKNOWNFOLDERID id)
-{
-    PWSTR folder = nullptr;
-    std::wstring result;
-    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &folder)) && folder) result = folder;
-    if (folder) CoTaskMemFree(folder);
-    return result;
-}
-
 bool PathUnderRoot(const std::wstring& key, const std::wstring& root)
 {
     if (root.empty()) return false;
@@ -316,7 +305,7 @@ std::optional<ShortcutScope> StartMenuScopeOfPath(const std::wstring& path)
         return std::nullopt;
     }
 
-    static const std::wstring userRoot = KnownStartMenuRoot(FOLDERID_Programs);
+    static const std::wstring userRoot = EffectiveUserStartMenuRoot();
     static const std::wstring machineRoot = KnownStartMenuRoot(FOLDERID_CommonPrograms);
     if (PathUnderRoot(key, userRoot)) return ShortcutScope::User;
     if (PathUnderRoot(key, machineRoot)) return ShortcutScope::Machine;

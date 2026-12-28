@@ -38,6 +38,18 @@ Notable changes, newest first. The format follows
   the first user's task. Uninstall / Reset removes every account's task and restores
   the other accounts' `user-records.json` records as well (enumerated from the
   ProfileList registry key).
+- **A borrowed administrator token no longer takes over a standard account's identity.**
+  When a standard account elevates with an administrator's password, the process token
+  is the administrator's but the session belongs to the standard account. The data
+  directory, settings, user records, scanned user Start menu and the sign-in task's
+  name/principal now follow the user logged on to the session. The all-users Start
+  menu and machine records stay shared, as before.
+- **Standard-account monitoring is limited to that user's shortcuts, with confirmation.**
+  In the borrowed-token case, enabling automatic hiding shows a confirmation naming the
+  user; OK enables it and Cancel changes nothing. A task registered for a standard
+  account runs without administrator rights, so its watcher (and `--apply`) applies only
+  user-scope records and watches only the user's Start menu. All-users shortcuts still
+  need a watcher started by an administrator account.
 - **Upgrading from 0.2.0 or older.** The installer notices the old installation, asks
   (in every installer language) whether to continue, and on Yes runs the old
   uninstaller silently — which runs the old exe's `--cleanup`, restoring every

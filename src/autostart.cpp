@@ -61,6 +61,14 @@ bool Connect(ComPtr<ITaskService>& service)
 
 bool CurrentUser(std::wstring& name)
 {
+    // In the borrowed-shell case (a standard account elevated with an
+    // administrator's credentials) the task principal and logon trigger belong
+    // to the user logged on to this session, not to the account in the token.
+    if (EffectiveUser().borrowed && !EffectiveUser().account.empty())
+    {
+        name = EffectiveUser().account;
+        return true;
+    }
     wchar_t account[256]{};
     DWORD accountSize = ARRAYSIZE(account);
     if (!GetUserNameW(account, &accountSize)) return false;
@@ -84,6 +92,7 @@ bool CurrentUser(std::wstring& name)
 
 std::wstring CurrentUserSidText()
 {
+    if (EffectiveUser().borrowed && !EffectiveUser().sid.empty()) return EffectiveUser().sid;
     HANDLE token = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
     DWORD needed = 0;

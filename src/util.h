@@ -14,6 +14,24 @@ std::wstring Fmt(const wchar_t* format, ...);
 const std::wstring& GetExePath();
 std::wstring GetExeDir();
 std::wstring GetDataDir();
+// Who the per-user state belongs to. Normally the process token's user; when a
+// standard account elevated with another account's credentials ("borrowed
+// shell": token user != the user logged on to this session), the session user,
+// so settings, user records, Start menu and the sign-in task are theirs.
+struct EffectiveUserInfo
+{
+    std::wstring tokenSid;    // the process token's user SID
+    std::wstring sessionSid;  // the user logged on to this session (may be empty)
+    std::wstring sid;         // the identity per-user state is keyed by
+    std::wstring account;     // DOMAIN\user for that identity (task principal)
+    std::wstring userName;    // bare user name, for the standard-account prompt
+    std::wstring profileDir;  // profile root, filled only when borrowed
+    bool borrowed = false;    // token user != session user
+};
+const EffectiveUserInfo& EffectiveUser();
+// The signed-in user's Start menu Programs folder: the shell's known folder
+// normally, or the session user's profile in the borrowed-shell case.
+std::wstring EffectiveUserStartMenuRoot();
 // Where the all-users shortcuts' records live. ProgramData for an installed
 // copy; the same directory as GetDataDir() for a portable copy (self-contained)
 // and for the NOUI_DATA_DIR test override (so tests never touch ProgramData).

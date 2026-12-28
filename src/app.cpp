@@ -127,6 +127,16 @@ bool UsesSelfContainedData()
     return GetEnvironmentVariableW(L"NOUI_DATA_DIR", overridePath, MAX_PATH) > 0;
 }
 
+// A watcher without administrator rights can only manage the signed-in user's
+// own shortcuts. That is the normal state of a standard account's sign-in task
+// and also of the watcher started from a borrowed-shell session (the process
+// token is the administrator's, but the promise made to the user was a
+// current-user-only watch).
+bool LimitedWatch()
+{
+    return !IsElevated() || EffectiveUser().borrowed;
+}
+
 // True when the test hook says where the "other accounts" are.
 bool HasTestOtherProfiles()
 {
@@ -650,6 +660,23 @@ void App::HandleAutostart(AutostartMode mode)
         }
     }
 
+    // A standard account that elevated with an administrator's credentials
+    // cannot keep an elevated watcher of its own: a sign-in task for it runs
+    // with a standard token. Say what the watch will cover, and only start it
+    // if the user agrees.
+    if (mode != AutostartMode::Off && EffectiveUser().borrowed)
+    {
+        const std::wstring message =
+            i18n::Tf(L"dialog.standard_autostart", {EffectiveUser().userName});
+        if (MessageBoxW(window_.Handle(), message.c_str(), i18n::T(L"app.title"),
+                        MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
+        {
+            // Cancel: leave the mode as it was, no task and no setting change.
+            window_.SetAutostartMode(store_.Settings().autostart);
+            return;
+        }
+    }
+
     // Registering a task talks to the Task Scheduler service; doing that on the
     // UI thread can leave the window unresponsive if the service is busy. The
     // result comes back as WM_APP_AUTOSTART_DONE.
@@ -705,9 +732,13 @@ int App::ApplyDesired(bool notify, int* failed)
 {
     int failedHere = 0;
     int changed = 0;
+    const bool limited = LimitedWatch();
     for (auto& record : store_.Records())
     {
         if (!record.desiredHidden) continue;
+        // A limited watcher has no rights over the all-users Start menu: skip
+        // those records instead of trying and failing on every pass.
+        if (limited && record.scope == ShortcutScope::Machine) continue;
         DWORD attributes = 0;
         if (!ReadAttributes(record.path, attributes))
         {
@@ -973,6 +1004,8 @@ int App::RunSilentApply()
     int failed = 0;
     const bool loaded = store_.Load();
     MergeRecords();  // and the list has to show what the file now says
+    LogLineF(L"Silent apply: user=%s sid=%s borrowed=%d limited=%d", EffectiveUser().account.c_str(),
+             EffectiveUser().sid.c_str(), EffectiveUser().borrowed ? 1 : 0, LimitedWatch() ? 1 : 0);
     int changed = ApplyDesired(true, &failed);
     LogLineF(L"Silent apply finished, %d re-hidden, %d failed, state readable=%d", changed, failed, loaded ? 1 : 0);
     return (loaded && failed == 0) ? 0 : 1;
@@ -1276,6 +1309,8 @@ int App::RunWatch(bool showTray)
     // Only the session the user is actually looking at works. The others idle.
     std::atomic<bool> sessionActive{SessionIsActive()};
     LogLineF(L"watcher: session active=%d", sessionActive.load() ? 1 : 0);
+    LogLineF(L"watcher: user=%s sid=%s borrowed=%d limited=%d", EffectiveUser().account.c_str(),
+             EffectiveUser().sid.c_str(), EffectiveUser().borrowed ? 1 : 0, LimitedWatch() ? 1 : 0);
 
     {
         StateLock stateGuard;  // the first apply must not overlap a restore
@@ -1308,6 +1343,7 @@ int App::RunWatch(bool showTray)
     auto resolveRoot = [](const KNOWNFOLDERID& folder) -> std::wstring {
         wchar_t overridePath[MAX_PATH]{};
         if (GetEnvironmentVariableW(L"NOUI_SCAN_ROOT", overridePath, MAX_PATH) > 0) return overridePath;
+        if (IsEqualGUID(folder, FOLDERID_Programs)) return EffectiveUserStartMenuRoot();
         PWSTR path = nullptr;
         if (FAILED(SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, nullptr, &path)) || !path) return std::wstring();
         std::wstring root = path;
@@ -1363,7 +1399,10 @@ int App::RunWatch(bool showTray)
 
 
     std::thread userWatcher(watcher, userRoot);
-    std::thread machineWatcher(watcher, machineRoot);
+    // Only a watcher that may actually touch all-users shortcuts watches the
+    // common Start menu.
+    std::thread machineWatcher;
+    if (!LimitedWatch()) machineWatcher = std::thread(watcher, machineRoot);
 
 
     // The tray window is always created; whether an icon is shown follows the

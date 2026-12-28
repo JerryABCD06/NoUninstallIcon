@@ -3,6 +3,7 @@ lang.code=it
 lang.system=Sistema
 
 app.title=Non mi serve l'icona di disinstallazione
+dialog.standard_autostart=Con un account standard è possibile monitorare solo i collegamenti dell'utente corrente ({0}). Per monitorare i collegamenti di tutti gli utenti, passare a un account amministratore.
 app.subtitle=Nascondi le scorciatoie dal menu Start
 
 search.placeholder=Cerca nome o percorso

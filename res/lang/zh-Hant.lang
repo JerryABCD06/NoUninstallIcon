@@ -3,6 +3,7 @@ lang.code=zh-Hant
 lang.system=跟隨系統
 
 app.title=我不需要卸載圖標
+dialog.standard_autostart=對於標準帳戶，僅能監視屬於目前使用者（{0}）的捷徑。如果想要監視面向所有使用者的捷徑，請切換到系統管理員帳戶。
 app.subtitle=隱藏開始功能表中的捷徑
 
 search.placeholder=搜尋名稱或路徑
